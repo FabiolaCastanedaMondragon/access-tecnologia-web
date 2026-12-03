@@ -9,6 +9,255 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script>
+    // ============================================================
+    // CRM - DIRECTORIO DE CLIENTES E HISTORIAL DE COTIZACIONES
+    // ============================================================
+    let crmClientes = [];
+
+    function crmEscapar(valor) {
+        return String(valor ?? '').replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+    }
+
+    function crmNormalizarEmail(email) {
+        return String(email || '').trim().toLowerCase();
+    }
+
+    function crmNormalizarTelefono(telefono) {
+        return String(telefono || '').replace(/\D/g, '');
+    }
+
+    function crmClaveCliente(c, indice = 0) {
+        const email = crmNormalizarEmail(c.email_cliente);
+        const telefono = crmNormalizarTelefono(c.telefono);
+        if (email) return 'email:' + email;
+        if (telefono) return 'tel:' + telefono;
+        return 'cot:' + (c.id ?? c.id_cotizacion ?? indice);
+    }
+
+    function crmFecha(fecha, incluirHora = false) {
+        if (!fecha) return 'No disponible';
+        const valor = new Date(fecha);
+        if (Number.isNaN(valor.getTime())) return 'No disponible';
+        return valor.toLocaleString('es-MX', incluirHora
+            ? { dateStyle: 'medium', timeStyle: 'short' }
+            : { dateStyle: 'medium' });
+    }
+
+    async function cargarCRM() {
+        const tbody = document.getElementById('crm-clientes-body');
+        if (tbody) tbody.innerHTML = '<tr class="empty-row"><td colspan="6">Cargando clientes...</td></tr>';
+        try {
+            const cotRes = await fetchAuth('/api/cotizaciones');
+            if (!cotRes.ok) throw new Error('No se pudieron cargar las cotizaciones');
+            cacheCotizaciones = await cotRes.json();
+            if (!Array.isArray(cacheCotizaciones)) cacheCotizaciones = [];
+            crmConstruirClientes();
+            crmActualizarIndicadores();
+            filtrarClientesCRM();
+        } catch (error) {
+            console.error('Error al cargar el CRM:', error);
+            if (tbody) tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No fue posible cargar los clientes. Revisa tu conexión e inténtalo de nuevo.</td></tr>';
+            notificar('No se pudo cargar el CRM', 'danger');
+        }
+    }
+
+    function crmConstruirClientes() {
+        const grupos = new Map();
+
+        cacheCotizaciones.forEach((c, indice) => {
+            const clave = crmClaveCliente(c, indice);
+            if (!grupos.has(clave)) {
+                grupos.set(clave, {
+                    clave,
+                    nombre: c.nombre_cliente || 'Cliente sin nombre',
+                    email: c.email_cliente || '',
+                    telefono: c.telefono || '',
+                    cotizaciones: []
+                });
+            }
+
+            const grupo = grupos.get(clave);
+            grupo.cotizaciones.push(c);
+            if (!grupo.email && c.email_cliente) grupo.email = c.email_cliente;
+            if (!grupo.telefono && c.telefono) grupo.telefono = c.telefono;
+            if ((!grupo.nombre || grupo.nombre === 'Cliente sin nombre') && c.nombre_cliente) {
+                grupo.nombre = c.nombre_cliente;
+            }
+        });
+
+        crmClientes = Array.from(grupos.values()).map(cliente => {
+            cliente.cotizaciones.sort((a, b) => {
+                const fechaA = new Date(a.fecha_registro || 0).getTime();
+                const fechaB = new Date(b.fecha_registro || 0).getTime();
+                if (fechaA && fechaB && fechaA !== fechaB) return fechaB - fechaA;
+                return Number(b.id || b.id_cotizacion || 0) - Number(a.id || a.id_cotizacion || 0);
+            });
+            cliente.ultimaCotizacion = cliente.cotizaciones[0] || null;
+            cliente.servicios = [...new Set(cliente.cotizaciones
+                .map(q => String(q.tipo_servicio || q.servicio || '').trim())
+                .filter(Boolean))];
+            return cliente;
+        }).sort((a, b) => {
+            const idA = Number(a.ultimaCotizacion?.id || a.ultimaCotizacion?.id_cotizacion || 0);
+            const idB = Number(b.ultimaCotizacion?.id || b.ultimaCotizacion?.id_cotizacion || 0);
+            return idB - idA;
+        });
+    }
+
+    function crmActualizarIndicadores() {
+        const totalClientes = document.getElementById('crm-total-clientes');
+        const totalCotizaciones = document.getElementById('crm-total-cotizaciones');
+        if (totalClientes) totalClientes.textContent = crmClientes.length;
+        if (totalCotizaciones) totalCotizaciones.textContent = cacheCotizaciones.length;
+    }
+
+    function filtrarClientesCRM() {
+        const texto = (document.getElementById('crm-buscador')?.value || '').trim().toLowerCase();
+        const lista = crmClientes.filter(cliente => {
+            const datos = [cliente.nombre, cliente.email, cliente.telefono, ...cliente.servicios]
+                .map(valor => String(valor || '').toLowerCase());
+            return !texto || datos.some(valor => valor.includes(texto));
+        });
+
+        const tbody = document.getElementById('crm-clientes-body');
+        const contador = document.getElementById('crm-resultados-clientes');
+        if (!tbody) return;
+        if (contador) contador.textContent = `${lista.length} de ${crmClientes.length} clientes`;
+
+        if (!lista.length) {
+            tbody.innerHTML = `<tr class="empty-row"><td colspan="6">${crmClientes.length
+                ? 'No se encontraron clientes con esa búsqueda.'
+                : 'Todavía no hay clientes registrados mediante cotizaciones.'}</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = lista.map(cliente => {
+            const ultima = cliente.ultimaCotizacion;
+            const servicios = cliente.servicios.length
+                ? cliente.servicios.map(crmEscapar).join(', ')
+                : 'Sin servicio especificado';
+            const claveSegura = encodeURIComponent(cliente.clave).replace(/'/g, '%27');
+            return `<tr>
+                <td>
+                    <strong>${crmEscapar(cliente.nombre)}</strong>
+                    <small class="d-block text-muted">${cliente.cotizaciones.length} cotización(es)</small>
+                </td>
+                <td>
+                    <span class="d-block">${crmEscapar(cliente.telefono || 'Sin teléfono')}</span>
+                    <small class="text-muted">${crmEscapar(cliente.email || 'Sin correo')}</small>
+                </td>
+                <td><span class="badge bg-light text-dark border">${cliente.cotizaciones.length}</span></td>
+                <td class="small">${servicios}</td>
+                <td>${ultima ? crmFecha(ultima.fecha_registro) : 'No disponible'}</td>
+                <td class="text-end">
+                    <button class="btn-icon edit" type="button" title="Consultar información e historial"
+                        onclick="abrirFichaCRM('${claveSegura}')">
+                        <i class="fa-solid fa-eye"></i>
+                    </button>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    function abrirFichaCRM(claveCodificada) {
+        const clave = decodeURIComponent(claveCodificada);
+        const cliente = crmClientes.find(item => item.clave === clave);
+        if (!cliente) return notificar('No se encontró el cliente', 'danger');
+
+        const cotizacionesHtml = cliente.cotizaciones.map(q => {
+            const id = q.id ?? q.id_cotizacion ?? '—';
+            const estatus = q.estatus || q.estado || 'No especificado';
+            const servicio = q.tipo_servicio || q.servicio || 'Servicio no especificado';
+            return `
+                <article class="border rounded-3 p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                        <div>
+                            <strong class="d-block">Cotización #${crmEscapar(id)}</strong>
+                            <span class="text-muted small">${crmEscapar(servicio)}</span>
+                        </div>
+                        <span class="badge bg-secondary">${crmEscapar(estatus)}</span>
+                    </div>
+                    <div class="row g-2 small">
+                        <div class="col-md-6"><strong>Fecha:</strong> ${crmEscapar(crmFecha(q.fecha_registro, true))}</div>
+                        <div class="col-md-6"><strong>Ubicación:</strong> ${crmEscapar(q.ubicacion || 'No especificada')}</div>
+                        <div class="col-md-6"><strong>Horario / urgencia:</strong> ${crmEscapar(q.urgencia || 'No especificado')}</div>
+                        <div class="col-md-6"><strong>Teléfono:</strong> ${crmEscapar(q.telefono || cliente.telefono || 'No disponible')}</div>
+                        <div class="col-12"><strong>Falla detectada:</strong><div class="rounded p-2 mt-1 bg-light">${crmEscapar(q.falla_detectada || 'Sin información')}</div></div>
+                        <div class="col-12"><strong>Detalles:</strong><div class="rounded p-2 mt-1 bg-light">${crmEscapar(q.detalles || 'Sin detalles')}</div></div>
+                        <div class="col-12"><strong>Mensaje adicional:</strong><div class="rounded p-2 mt-1 bg-light">${crmEscapar(q.mensaje_adicional || 'Sin mensaje adicional')}</div></div>
+                    </div>
+                </article>`;
+        }).join('');
+
+        const serviciosResumen = cliente.servicios.length
+            ? cliente.servicios.map(servicio => `<span class="badge bg-light text-dark border me-1 mb-1">${crmEscapar(servicio)}</span>`).join('')
+            : '<span class="text-muted">Sin servicios especificados</span>';
+
+        const modalId = 'modalFichaCRM';
+        const modalAnterior = document.getElementById(modalId);
+        if (modalAnterior) {
+            const instancia = bootstrap.Modal.getInstance(modalAnterior);
+            if (instancia) instancia.dispose();
+            modalAnterior.remove();
+        }
+
+        document.body.insertAdjacentHTML('beforeend', `
+            <div class="modal fade" id="${modalId}" tabindex="-1" aria-labelledby="tituloFichaCRM" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="tituloFichaCRM">
+                                <span class="modal-title-icon"><i class="fa-solid fa-user"></i></span>
+                                Información del cliente
+                            </h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <div class="p-3 bg-light rounded h-100">
+                                        <small class="text-muted">Nombre del cliente</small>
+                                        <h5 class="mt-1 mb-3">${crmEscapar(cliente.nombre)}</h5>
+                                        <p class="mb-2"><i class="fa-solid fa-phone me-2"></i>${crmEscapar(cliente.telefono || 'Sin teléfono registrado')}</p>
+                                        <p class="mb-0"><i class="fa-solid fa-envelope me-2"></i>${crmEscapar(cliente.email || 'Sin correo registrado')}</p>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="p-3 bg-light rounded h-100">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="text-muted small">Resumen del cliente</span>
+                                            <i class="fa-solid fa-chart-simple text-muted"></i>
+                                        </div>
+                                        <h3 class="mb-0">${cliente.cotizaciones.length}</h3>
+                                        <span class="small text-muted">Cotizaciones registradas</span>
+                                        <hr>
+                                        <strong class="small d-block mb-2">Servicios solicitados</strong>
+                                        ${serviciosResumen}
+                                        <div class="small mt-2"><strong>Última solicitud:</strong> ${crmEscapar(cliente.ultimaCotizacion ? crmFecha(cliente.ultimaCotizacion.fecha_registro, true) : 'No disponible')}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-folder-open me-2"></i>Historial completo de cotizaciones</h6>
+                                <span class="badge bg-light text-dark border">${cliente.cotizaciones.length} registro(s)</span>
+                            </div>
+                            ${cotizacionesHtml || '<p class="text-muted">Este cliente todavía no tiene cotizaciones.</p>'}
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn-ghost" data-bs-dismiss="modal">Cerrar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>`);
+
+        new bootstrap.Modal(document.getElementById(modalId)).show();
+    }
+
+</script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <style>
         /* ============================================================
@@ -19,73 +268,55 @@
             --primary-dark: #4d081a;
             --primary-light: #9f1239;
             --primary-soft: rgba(107, 13, 37, 0.08);
-            
             --slate: #0f172a;
             --slate-2: #1e293b;
-            
             --bg: #f7f9fc;
-            
-            /* Efecto Vidrio Claro */
             --card: rgba(255, 255, 255, 0.45); 
             --border: rgba(255, 255, 255, 0.7); 
             --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-            
             --text: #0f172a;
             --text-body: #475569;
             --muted: #64748b; 
-            
             --shadow-sm: 0 4px 12px rgba(15,23,42,0.04);
             --shadow-md: 0 8px 24px rgba(15,23,42,0.08);
             --shadow-lg: 0 20px 48px -12px rgba(15,23,42,0.18);
-            
             --gradient-brand: linear-gradient(135deg, #6b0d25 0%, #9f1239 100%);
             --topbar-bg: rgba(255, 255, 255, 0.55);
             --hover-row: rgba(255, 255, 255, 0.5);
             --thead-bg: rgba(255, 255, 255, 0.3);
             --sidebar-bg: rgba(15, 23, 42, 0.85);
-            
             --glass-blur: blur(20px) saturate(180%);
         }
 
         [data-theme="dark"] {
             --bg: #04060d;
-            
-            /* Efecto Vidrio Oscuro */
             --card: rgba(15, 23, 42, 0.45); 
             --border: rgba(148, 163, 184, 0.15);
             --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-            
-            /* TEXTOS CORREGIDOS PARA MODO OSCURO */
             --text: #f8fafc; 
-            --text-body: #f1f5f9; /* Texto general casi blanco */
-            --muted: #f8fafc; /* Forzamos muted a blanco */
-            
+            --text-body: #f1f5f9;
+            --muted: #f8fafc;
             --slate: #f1f5f9;
             --primary-soft: rgba(159, 18, 57, 0.2);
             --topbar-bg: rgba(11, 17, 32, 0.55);
             --hover-row: rgba(255, 255, 255, 0.08);
             --thead-bg: rgba(0, 0, 0, 0.2);
             --sidebar-bg: rgba(4, 6, 13, 0.85);
-            
             --shadow-sm: 0 4px 12px rgba(0,0,0,0.4);
             --shadow-md: 0 8px 24px rgba(0,0,0,0.5);
             --shadow-lg: 0 20px 48px -12px rgba(0,0,0,0.7);
         }
 
-        /* FORZAR LETRAS BLANCAS EN MODO OSCURO PARA TABLAS Y TEXTOS MUTED */
         [data-theme="dark"] .text-muted,
         [data-theme="dark"] .table-admin tbody td.text-muted,
         [data-theme="dark"] .table-admin tbody td .text-muted {
             color: #f8fafc !important;
-            opacity: 0.9; /* Un toque de opacidad para jerarquía visual */
+            opacity: 0.9;
         }
         [data-theme="dark"] .table-admin tbody td {
-            color: #f1f5f9 !important; /* Textos generales de la tabla en blanco */
+            color: #f1f5f9 !important;
         }
 
-        /* ============================================================
-           RESET & FONDO AMBIENTAL VIBRANTE
-           ============================================================ */
         * { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
@@ -99,7 +330,6 @@
             transition: background .3s ease, color .3s ease;
         }
 
-        /* Auras de color (Vino y Azul) que hacen visible el efecto de vidrio */
         body::before {
             content: '';
             position: fixed; inset: 0; z-index: -1;
@@ -117,7 +347,6 @@
                 radial-gradient(1000px 700px at 45% 108%, rgba(244,63,94,.15), transparent 62%);
         }
         
-        /* Textura de ruido sutil */
         body::after {
             content: '';
             position: fixed; inset: 0; z-index: 9999;
@@ -128,9 +357,6 @@
 
         .wrapper { display: flex; min-height: 100vh; position: relative; }
 
-        /* ============================================================
-           SIDEBAR (Vidrio Oscuro)
-           ============================================================ */
         #sidebar {
             width: 272px;
             min-width: 272px;
@@ -203,16 +429,12 @@
         }
         .sidebar-nav li.oculto { display: none; }
 
-        /* ============================================================
-           CONTENIDO PRINCIPAL
-           ============================================================ */
         #content {
             margin-left: 272px; flex: 1;
             display: flex; flex-direction: column; min-height: 100vh;
             transition: margin .4s ease;
         }
 
-        /* Topbar de Vidrio */
         .topbar {
             background: var(--topbar-bg);
             backdrop-filter: var(--glass-blur);
@@ -276,9 +498,6 @@
 
         .main-body { padding: 32px; flex: 1; }
 
-        /* ============================================================
-           DASHBOARD & PANELES (Vidrio Real)
-           ============================================================ */
         .welcome-hero {
             background: linear-gradient(135deg, rgba(15,23,42,0.95), rgba(43,4,13,0.9));
             backdrop-filter: blur(20px);
@@ -309,7 +528,6 @@
 
         .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 28px; }
         
-        /* TARJETAS DE ESTADÍSTICAS CON VIDRIO */
         .stat {
             background: var(--card); 
             backdrop-filter: var(--glass-blur);
@@ -328,7 +546,6 @@
         .stat h3 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 2rem; font-weight: 800; letter-spacing: -0.045em; margin: 0; line-height: 1; color: var(--text); }
         .stat-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; margin-top: 6px; display: block; }
 
-        /* PANELES CON VIDRIO */
         .panel {
             background: var(--card); 
             backdrop-filter: var(--glass-blur);
@@ -347,9 +564,6 @@
         .panel-title-icon { width: 32px; height: 32px; border-radius: 9px; background: var(--gradient-brand); display: grid; place-items: center; color: #fff; font-size: 0.85rem; }
         .panel-body { padding: 0; }
 
-        /* ============================================================
-           TABLAS (Textos corregidos para modo oscuro)
-           ============================================================ */
         .table-admin { width: 100%; margin: 0; border-collapse: collapse; }
         .table-admin thead th {
             background: var(--thead-bg);
@@ -396,9 +610,6 @@
         .pagination-info { color: var(--muted); font-weight: 600; }
         .pagination-info strong { color: var(--text); }
 
-        /* ============================================================
-           BOTONES Y FORMULARIOS
-           ============================================================ */
         .btn-primary-brand {
             background: var(--gradient-brand); color: #fff;
             border: none; font-weight: 600; font-size: 0.85rem;
@@ -469,9 +680,6 @@
         .col-md-8 { flex: 0 0 66.666%; max-width: 66.666%; }
         .col-md-12 { flex: 0 0 100%; max-width: 100%; }
 
-        /* ============================================================
-           MODALES (Vidrio)
-           ============================================================ */
         .modal-content {
             border: 1px solid var(--border); 
             border-radius: 20px;
@@ -492,7 +700,6 @@
         .modal-footer { padding: 18px 26px; border-top: 1px solid var(--border); background: rgba(255,255,255,0.1); gap: 10px; }
         [data-theme="dark"] .modal-footer { background: rgba(0,0,0,0.2); }
 
-        /* Badges */
         .badge { font-weight: 700; font-size: 0.7rem; padding: 0.45em 0.85em; border-radius: 8px; }
         .badge-rol { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; }
         .badge-admin { background: var(--gradient-brand); color: #fff; }
@@ -505,7 +712,6 @@
         [data-theme="dark"] .bg-light { background-color: rgba(0,0,0,0.2) !important; color: var(--text); }
         .text-dark { color: var(--text) !important; }
 
-        /* Dropdowns */
         .dropdown-menu {
             border: 1px solid var(--border); border-radius: 14px;
             box-shadow: var(--shadow-md);
@@ -517,7 +723,6 @@
         .dropdown-item:hover { background: var(--primary-soft); }
         .dropdown-divider { border-color: var(--border); }
 
-        /* Toast */
         .toast { border-radius: 14px; border: 1px solid var(--border) !important; box-shadow: var(--shadow-lg) !important; backdrop-filter: blur(10px); background: var(--card); color: var(--text); }
         .toast-body { padding: 16px 20px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
 
@@ -609,11 +814,210 @@
             .col-md-3, .col-md-4, .col-md-6, .col-md-8 { flex: 0 0 100%; max-width: 100%; }
             .global-search-btn span, .global-search-btn kbd { display: none; }
         }
+
+        /* CONFIGURACIÓN: diseño renovado, sin alterar los campos ni su lógica */
+        #view-configuracion .config-page { display:flex; flex-direction:column; gap:22px; }
+        #view-configuracion .config-hero { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:space-between; gap:24px; padding:30px 34px; border-radius:22px; color:#fff; background:linear-gradient(115deg,#24101a 0%,#57152c 55%,#811d3c 100%); box-shadow:0 14px 34px rgba(65,12,31,.18); }
+        #view-configuracion .config-hero:after { content:""; position:absolute; width:280px; height:280px; right:105px; top:-175px; border:1px solid rgba(255,255,255,.12); border-radius:50%; box-shadow:0 0 0 35px rgba(255,255,255,.035),0 0 0 70px rgba(255,255,255,.025); }
+        #view-configuracion .config-hero-copy { position:relative; z-index:1; }
+        #view-configuracion .config-eyebrow { display:flex; align-items:center; gap:8px; margin-bottom:10px; color:#f4c8d5; font-size:.68rem; font-weight:800; letter-spacing:.13em; }
+        #view-configuracion .config-hero h2 { margin:0 0 8px; color:#fff; font-family:'Plus Jakarta Sans',sans-serif; font-size:clamp(1.45rem,3vw,2rem); font-weight:800; letter-spacing:-.045em; }
+        #view-configuracion .config-hero p { max-width:650px; margin:0; color:rgba(255,255,255,.76); font-size:.88rem; line-height:1.65; }
+        #view-configuracion .config-hero-icon { position:relative; z-index:1; display:grid; place-items:center; width:76px; height:76px; flex:0 0 76px; border:1px solid rgba(255,255,255,.2); border-radius:22px; background:rgba(255,255,255,.1); color:#fff; font-size:1.9rem; }
+        #view-configuracion .config-hero .unsaved-indicator { margin-top:15px; width:max-content; }
+        #view-configuracion .config-section-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+        #view-configuracion .config-card { min-width:0; padding:23px; border:1px solid var(--border); border-radius:18px; background:var(--card); box-shadow:var(--shadow-sm); backdrop-filter:blur(14px); }
+        #view-configuracion .config-card-heading { display:flex; align-items:center; gap:13px; padding-bottom:18px; margin-bottom:19px; border-bottom:1px solid var(--border); }
+        #view-configuracion .config-card-icon { display:grid; place-items:center; width:43px; height:43px; flex:0 0 43px; border-radius:13px; background:var(--primary-soft); color:var(--primary-light); font-size:1.05rem; }
+        #view-configuracion .config-card-heading h3 { margin:0 0 4px; color:var(--text); font-size:.98rem; font-weight:800; letter-spacing:-.02em; }
+        #view-configuracion .config-card-heading p { margin:0; color:var(--muted); font-size:.75rem; }
+        #view-configuracion .config-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 14px; }
+        #view-configuracion .config-fields-three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+        #view-configuracion .config-field { min-width:0; }
+        #view-configuracion .config-field-wide { grid-column:1/-1; }
+        #view-configuracion .config-field label { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px; margin:0 0 7px; color:var(--text); font-size:.77rem; font-weight:750; }
+        #view-configuracion .config-field label span { color:#dc5674; }
+        #view-configuracion .config-field label small { color:var(--muted); font-size:.67rem; font-weight:500; }
+        #view-configuracion .config-field .form-control { min-height:43px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--text); font-size:.82rem; box-shadow:none; }
+        #view-configuracion .config-field .form-control::placeholder { color:var(--muted); opacity:.72; }
+        #view-configuracion .config-field .form-control:focus { border-color:var(--primary-light); box-shadow:0 0 0 3px var(--primary-soft); }
+        #view-configuracion .config-actions { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:18px 20px; border:1px solid var(--border); border-radius:16px; background:var(--card); box-shadow:var(--shadow-sm); }
+        #view-configuracion .config-actions-note { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:.75rem; }
+        #view-configuracion .config-actions-note i { color:var(--primary-light); font-size:.95rem; }
+        #view-configuracion .config-actions-buttons { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:9px; }
+        #view-configuracion .config-actions-buttons button { white-space:nowrap; }
+        [data-theme="dark"] #view-configuracion .config-card,
+        [data-theme="dark"] #view-configuracion .config-actions { background:rgba(15,23,42,.72); border-color:rgba(148,163,184,.16); }
+        [data-theme="dark"] #view-configuracion .config-field .form-control { background:#0b1220; border-color:rgba(148,163,184,.2); color:#f8fafc; }
+        @media(max-width:900px) { #view-configuracion .config-section-grid { grid-template-columns:1fr; } }
+        @media(max-width:650px) {
+            #view-configuracion .config-hero { padding:24px 21px; }
+            #view-configuracion .config-hero-icon { width:54px; height:54px; flex-basis:54px; border-radius:16px; font-size:1.35rem; }
+            #view-configuracion .config-card { padding:18px; }
+            #view-configuracion .config-fields, #view-configuracion .config-fields-three { grid-template-columns:1fr; }
+            #view-configuracion .config-field-wide { grid-column:auto; }
+            #view-configuracion .config-actions { align-items:stretch; flex-direction:column; }
+            #view-configuracion .config-actions-buttons { justify-content:stretch; }
+            #view-configuracion .config-actions-buttons button { flex:1 1 auto; }
+        }
+
+        /* ============================================================
+           AJUSTES RESPONSIVOS PARA CELULAR
+           ============================================================ */
+        #content {
+            min-width: 0;
+            width: 100%;
+        }
+
+        .panel,
+        .panel-body,
+        .table-responsive {
+            max-width: 100%;
+            min-width: 0;
+        }
+
+        .table-responsive {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(3px);
+            z-index: 95;
+        }
+        .sidebar-backdrop.show {
+            display: block;
+        }
+
+        @media (max-width: 992px) {
+            #sidebar {
+                transform: translateX(-100%);
+            }
+            #sidebar.show {
+                transform: translateX(0);
+            }
+            #content {
+                margin-left: 0;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .topbar {
+                padding: 10px 12px;
+                gap: 8px;
+            }
+
+            .topbar-left {
+                gap: 10px;
+                min-width: 0;
+                flex: 1;
+            }
+
+            .topbar-title {
+                min-width: 0;
+            }
+
+            .topbar-breadcrumb {
+                display: none;
+            }
+
+            .topbar h4 {
+                font-size: 1rem;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .topbar-right {
+                gap: 6px;
+                flex-shrink: 0;
+            }
+
+            .topbar-action,
+            .global-search-btn,
+            .btn-mobile-toggle {
+                width: 36px;
+                height: 36px;
+                padding: 0;
+                justify-content: center;
+            }
+
+            #nombre-usuario-top,
+            .user-btn::after {
+                display: none;
+            }
+
+            .user-btn {
+                padding: 3px;
+                border-radius: 10px;
+            }
+
+            .user-btn img {
+                width: 30px;
+                height: 30px;
+            }
+
+            .panel-head {
+                padding: 14px 16px;
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .panel-head > .d-flex {
+                flex-wrap: wrap;
+                width: 100%;
+            }
+
+            #buscador-servicios,
+            #buscador-productos,
+            #crm-buscador,
+            #filtro-cot-estado {
+                width: 100% !important;
+                flex: 1 1 100%;
+            }
+
+            .panel-head .btn-ghost,
+            .panel-head .btn-primary-brand {
+                flex: 1 1 auto;
+                justify-content: center;
+            }
+
+            .table-admin thead th,
+            .table-admin tbody td {
+                padding: 10px 12px;
+                font-size: 0.8rem;
+            }
+
+            .modal-dialog {
+                margin: 10px;
+            }
+
+            .modal-body,
+            .modal-header,
+            .modal-footer {
+                padding: 16px;
+            }
+
+            .modal-body .d-flex.gap-2 {
+                flex-wrap: wrap;
+            }
+
+            .pagination-bar {
+                justify-content: center;
+                text-align: center;
+                padding: 12px;
+            }
+        }
     </style>
 </head>
 <body>
 
 <div class="wrapper">
+    <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="toggleSidebar()"></div>
     <nav id="sidebar">
         <div class="sidebar-header">
             <a href="index.html" class="brand">
@@ -634,6 +1038,7 @@
         <ul class="sidebar-nav" id="sidebar-menu">
             <li class="active" data-permiso="dashboard"><a onclick="navegarA('dashboard', this)"><i class="fa-solid fa-gauge-high"></i> Dashboard</a></li>
             <li data-permiso="cotizaciones"><a onclick="navegarA('cotizaciones', this)"><i class="fa-solid fa-file-invoice-dollar"></i> Cotizaciones</a></li>
+            <li data-permiso="crm"><a onclick="navegarA('crm', this)"><i class="fa-solid fa-handshake"></i> CRM - Clientes</a></li>
             <li data-permiso="catalogo"><a onclick="navegarA('catalogo', this)"><i class="fa-solid fa-layer-group"></i> Catálogo CMS</a></li>
 
             <div class="sidebar-nav-label" data-permiso="gestion-label">Gestión</div>
@@ -741,6 +1146,7 @@
                     </div>
                 </div>
 
+                <!-- TARJETAS DE ESTADÍSTICAS -->
                 <div class="stats-row">
                     <div class="stat">
                         <div class="stat-top"><div class="stat-icon"><i class="fa-solid fa-file-invoice-dollar"></i></div></div>
@@ -761,6 +1167,36 @@
                         <div class="stat-top"><div class="stat-icon"><i class="fa-solid fa-users"></i></div></div>
                         <h3 id="dash-tot-user">0</h3>
                         <span class="stat-label">Usuarios Sistema</span>
+                    </div>
+                </div>
+
+                <!-- NUEVO: PANEL DE GRÁFICAS (Chart.js) -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <div class="panel h-100">
+                            <div class="panel-head">
+                                <h6 class="panel-title">
+                                    <span class="panel-title-icon"><i class="fa-solid fa-chart-pie"></i></span>
+                                    Estatus de Cotizaciones
+                                </h6>
+                            </div>
+                            <div class="panel-body p-3" style="height: 260px; display: flex; justify-content: center;">
+                                <canvas id="graficaEstatus"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="panel h-100">
+                            <div class="panel-head">
+                                <h6 class="panel-title">
+                                    <span class="panel-title-icon"><i class="fa-solid fa-chart-bar"></i></span>
+                                    Servicios Más Solicitados
+                                </h6>
+                            </div>
+                            <div class="panel-body p-3" style="height: 260px;">
+                                <canvas id="graficaServicios"></canvas>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -842,7 +1278,7 @@
                                 <option value="cerrada">Cerrada</option>
                             </select>
                             <button class="btn-ghost" onclick="exportarCSV('cotizaciones')"><i class="fa-solid fa-file-csv"></i> Exportar</button>
-                            <button class="btn-ghost" onclick="cargarCotizaciones()"><i class="fa-solid fa-rotate me-1"></i> Actualizar</button>
+                            <button class="btn-ghost" onclick="cargarCotizaciones(true)"><i class="fa-solid fa-rotate me-1"></i> Actualizar</button>
                         </div>
                     </div>
                     <div class="panel-body">
@@ -953,7 +1389,7 @@
                         </h6>
                         <div class="d-flex gap-2">
                             <button class="btn-ghost" onclick="exportarCSV('auditoria')"><i class="fa-solid fa-file-csv"></i> Exportar</button>
-                            <button class="btn-ghost" onclick="cargarAuditoria()"><i class="fa-solid fa-rotate me-1"></i> Actualizar</button>
+                            <button class="btn-ghost" onclick="cargarAuditoria(true)"><i class="fa-solid fa-rotate me-1"></i> Actualizar</button>
                         </div>
                     </div>
                     <div class="panel-body">
@@ -982,102 +1418,126 @@
             </div>
 
             <div id="view-configuracion" class="vista-seccion d-none">
-                <div class="panel" style="padding:32px;">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
-                        <div>
-                            <h5 class="fw-bold mb-1" style="letter-spacing:-0.03em; font-size:1.2rem;">
-                                <i class="fa-solid fa-gear me-2" style="color: var(--primary);"></i> Configuración del Sitio
-                            </h5>
-                            <p class="text-muted small mb-0">
-                                Estos datos se muestran en la página pública.
-                                <span class="unsaved-indicator" id="unsaved-indicator">
-                                    <i class="fa-solid fa-circle-exclamation"></i> Cambios sin guardar
-                                </span>
-                            </p>
+                <div class="config-page">
+                    <section class="config-hero">
+                        <div class="config-hero-copy">
+                            <div class="config-eyebrow"><i class="fa-solid fa-sliders"></i> PANEL DE ADMINISTRACIÓN</div>
+                            <h2>Configuración del sitio</h2>
+                            <p>Administra la información que tus clientes consultan en la página pública de Access Tecnología.</p>
+                            <span class="unsaved-indicator" id="unsaved-indicator"><i class="fa-solid fa-circle-exclamation"></i> Cambios sin guardar</span>
                         </div>
-                        <button type="button" class="btn-ghost" onclick="restaurarConfiguracionDefault()" title="Restaurar valores por defecto del sistema">
-                            <i class="fa-solid fa-rotate me-1"></i> Restaurar
-                        </button>
-                    </div>
+                        <div class="config-hero-icon"><i class="fa-solid fa-gear"></i></div>
+                    </section>
 
                     <form id="formConfig" onsubmit="guardarConfiguracion(event)">
-                        <h6 class="form-section-title"><i class="fa-solid fa-building"></i> Información de la Empresa</h6>
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label">Nombre Comercial</label>
-                                <input type="text" class="form-control" id="cfg-empresa_nombre" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Eslogan</label>
-                                <input type="text" class="form-control" id="cfg-empresa_eslogan">
-                            </div>
+                        <div class="config-section-grid">
+                            <section class="config-card config-card-company">
+                                <div class="config-card-heading">
+                                    <div class="config-card-icon"><i class="fa-solid fa-building"></i></div>
+                                    <div><h3>Información de la empresa</h3><p>Identidad y presentación del negocio</p></div>
+                                </div>
+                                <div class="config-fields">
+                                    <div class="config-field"><label for="cfg-empresa_nombre">Nombre comercial <span>*</span></label><input type="text" class="form-control" id="cfg-empresa_nombre" required placeholder="Nombre de la empresa"></div>
+                                    <div class="config-field"><label for="cfg-empresa_eslogan">Eslogan</label><input type="text" class="form-control" id="cfg-empresa_eslogan" placeholder="Frase que identifica a tu empresa"></div>
+                                </div>
+                            </section>
+
+                            <section class="config-card">
+                                <div class="config-card-heading">
+                                    <div class="config-card-icon"><i class="fa-solid fa-address-book"></i></div>
+                                    <div><h3>Datos de contacto</h3><p>Medios para que los clientes se comuniquen</p></div>
+                                </div>
+                                <div class="config-fields">
+                                    <div class="config-field"><label for="cfg-contacto_email">Correo principal <span>*</span></label><input type="email" class="form-control" id="cfg-contacto_email" required placeholder="correo@empresa.com"></div>
+                                    <div class="config-field"><label for="cfg-contacto_whatsapp">WhatsApp <small>Solo números</small></label><input type="text" class="form-control" id="cfg-contacto_whatsapp" placeholder="Ej. 5512345678"></div>
+                                    <div class="config-field"><label for="cfg-contacto_telefono1">Teléfono 1</label><input type="text" class="form-control" id="cfg-contacto_telefono1" placeholder="Teléfono de contacto"></div>
+                                    <div class="config-field"><label for="cfg-contacto_telefono2">Teléfono 2</label><input type="text" class="form-control" id="cfg-contacto_telefono2" placeholder="Teléfono alternativo"></div>
+                                    <div class="config-field config-field-wide"><label for="cfg-contacto_direccion">Dirección completa</label><input type="text" class="form-control" id="cfg-contacto_direccion" placeholder="Dirección del establecimiento"></div>
+                                </div>
+                            </section>
+
+                            <section class="config-card">
+                                <div class="config-card-heading">
+                                    <div class="config-card-icon"><i class="fa-solid fa-clock"></i></div>
+                                    <div><h3>Horarios de atención</h3><p>Indica cuándo está disponible tu negocio</p></div>
+                                </div>
+                                <div class="config-fields config-fields-three">
+                                    <div class="config-field"><label for="cfg-horario_lv">Lunes a viernes</label><input type="text" class="form-control" id="cfg-horario_lv" placeholder="Ej. 9:00 a 18:00"></div>
+                                    <div class="config-field"><label for="cfg-horario_sabado">Sábados</label><input type="text" class="form-control" id="cfg-horario_sabado" placeholder="Ej. 9:00 a 14:00"></div>
+                                    <div class="config-field"><label for="cfg-horario_domingo">Domingos</label><input type="text" class="form-control" id="cfg-horario_domingo" placeholder="Ej. Cerrado"></div>
+                                </div>
+                            </section>
+
+                            <section class="config-card">
+                                <div class="config-card-heading">
+                                    <div class="config-card-icon"><i class="fa-solid fa-share-nodes"></i></div>
+                                    <div><h3>Redes sociales</h3><p>Enlaces y perfiles oficiales de la empresa</p></div>
+                                </div>
+                                <div class="config-fields">
+                                    <div class="config-field"><label for="cfg-red_facebook">Facebook <small>URL del perfil o página</small></label><input type="url" class="form-control" id="cfg-red_facebook" placeholder="https://facebook.com/..."></div>
+                                    <div class="config-field"><label for="cfg-red_facebook_nombre">Nombre de Facebook</label><input type="text" class="form-control" id="cfg-red_facebook_nombre" placeholder="Nombre visible de la página"></div>
+                                    <div class="config-field config-field-wide"><label for="cfg-red_instagram">Instagram</label><input type="text" class="form-control" id="cfg-red_instagram" placeholder="Usuario o enlace de Instagram"></div>
+                                </div>
+                            </section>
                         </div>
 
-                        <h6 class="form-section-title"><i class="fa-solid fa-address-book"></i> Información de Contacto</h6>
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label">Correo Principal</label>
-                                <input type="email" class="form-control" id="cfg-contacto_email" required>
+                        <div class="config-actions">
+                            <div class="config-actions-note"><i class="fa-solid fa-circle-info"></i><span>Los cambios se reflejarán en la página pública después de guardarlos.</span></div>
+                            <div class="config-actions-buttons">
+                                <button type="button" class="btn-ghost" onclick="restaurarConfiguracionDefault()"><i class="fa-solid fa-rotate"></i> Restaurar valores</button>
+                                <button type="button" class="btn-ghost" onclick="descartarCambios()"><i class="fa-solid fa-rotate-left"></i> Descartar</button>
+                                <button type="submit" class="btn-primary-brand"><i class="fa-solid fa-floppy-disk"></i> Guardar cambios</button>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label">WhatsApp (solo números)</label>
-                                <input type="text" class="form-control" id="cfg-contacto_whatsapp">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Teléfono 1</label>
-                                <input type="text" class="form-control" id="cfg-contacto_telefono1">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Teléfono 2</label>
-                                <input type="text" class="form-control" id="cfg-contacto_telefono2">
-                            </div>
-                            <div class="col-md-12">
-                                <label class="form-label">Dirección Completa</label>
-                                <input type="text" class="form-control" id="cfg-contacto_direccion">
-                            </div>
-                        </div>
-
-                        <h6 class="form-section-title"><i class="fa-solid fa-clock"></i> Horarios de Atención</h6>
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-4">
-                                <label class="form-label">Lunes a Viernes</label>
-                                <input type="text" class="form-control" id="cfg-horario_lv">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Sábados</label>
-                                <input type="text" class="form-control" id="cfg-horario_sabado">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Domingos</label>
-                                <input type="text" class="form-control" id="cfg-horario_domingo">
-                            </div>
-                        </div>
-
-                        <h6 class="form-section-title"><i class="fa-solid fa-share-nodes"></i> Redes Sociales</h6>
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label"><i class="fa-brands fa-facebook me-1" style="color:#1877f2;"></i> Facebook (URL)</label>
-                                <input type="url" class="form-control" id="cfg-red_facebook">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label"><i class="fa-brands fa-facebook me-1" style="color:#1877f2;"></i> Nombre de Facebook</label>
-                                <input type="text" class="form-control" id="cfg-red_facebook_nombre">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label"><i class="fa-brands fa-instagram me-1" style="color:#e4405f;"></i> Instagram</label>
-                                <input type="text" class="form-control" id="cfg-red_instagram">
-                            </div>
-                        </div>
-
-                        <div class="d-flex gap-2 mt-4 pt-3" style="border-top: 1.5px solid var(--border);">
-                            <button type="submit" class="btn-primary-brand">
-                                <i class="fa-solid fa-floppy-disk"></i> Guardar Cambios
-                            </button>
-                            <button type="button" class="btn-ghost" onclick="descartarCambios()">
-                                <i class="fa-solid fa-rotate-left"></i> Descartar
-                            </button>
                         </div>
                     </form>
+                </div>
+            </div>
+
+
+            <!-- =========================================================
+                 CRM - DIRECTORIO E HISTORIAL DE CLIENTES
+                 ========================================================= -->
+            <div id="view-crm" class="vista-seccion d-none">
+                <div class="welcome-hero mb-4">
+                    <div class="welcome-content">
+                        <div class="welcome-text">
+                            <div class="welcome-badge"><i class="fa-solid fa-circle"></i> Directorio de clientes</div>
+                            <h2 class="welcome-title">Clientes registrados</h2>
+                            <p class="welcome-subtitle">Consulta los datos de tus clientes y el historial completo de las cotizaciones que han solicitado.</p>
+                        </div>
+                        <button class="btn-primary-brand" type="button" onclick="cargarCRM()"><i class="fa-solid fa-rotate"></i> Actualizar</button>
+                    </div>
+                </div>
+
+                <div class="stats-row crm-stats-row">
+                    <div class="stat">
+                        <div class="stat-top"><div class="stat-icon"><i class="fa-solid fa-users"></i></div></div>
+                        <h3 id="crm-total-clientes">0</h3>
+                        <span class="stat-label">Total de clientes</span>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-top"><div class="stat-icon"><i class="fa-solid fa-file-invoice"></i></div></div>
+                        <h3 id="crm-total-cotizaciones">0</h3>
+                        <span class="stat-label">Total de cotizaciones</span>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <h6 class="panel-title"><span class="panel-title-icon"><i class="fa-solid fa-address-book"></i></span> Directorio de clientes</h6>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <input id="crm-buscador" type="search" class="form-control form-control-sm" style="width:260px;max-width:100%" placeholder="Buscar por nombre, correo, teléfono o servicio..." oninput="filtrarClientesCRM()">
+                        </div>
+                    </div>
+                    <div class="px-3 pt-2 small text-muted" id="crm-resultados-clientes">Cargando clientes...</div>
+                    <div class="panel-body table-responsive">
+                        <table class="table-admin">
+                            <thead>
+                                <tr><th>Cliente</th><th>Datos de contacto</th><th>Cotizaciones</th><th>Servicios solicitados</th><th>Última solicitud</th><th class="text-end">Consultar</th></tr>
+                            </thead>
+                            <tbody id="crm-clientes-body"><tr class="empty-row"><td colspan="6">Cargando clientes...</td></tr></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -1252,7 +1712,7 @@
                         <label class="form-label">Rol</label>
                         <select class="form-select" id="usuario-rol">
                             <option value="admin">Administrador (acceso total)</option>
-                            <option value="vendedor">Vendedor (cotizaciones, productos y servicios)</option>
+                            <option value="vendedor">Vendedor (cotizaciones y productos)</option>
                             <option value="tecnico">Técnico (solo cotizaciones)</option>
                         </select>
                         <small class="text-muted d-block mt-2" id="rol-aviso" style="display:none;">
@@ -1339,8 +1799,8 @@
     };
 
     const PERMISOS_ROL = {
-        admin: ['dashboard', 'cotizaciones', 'catalogo', 'productos', 'usuarios', 'auditoria', 'configuracion'],
-        vendedor: ['dashboard', 'cotizaciones', 'catalogo', 'productos'],
+        admin: ['dashboard', 'cotizaciones', 'crm', 'catalogo', 'productos', 'usuarios', 'auditoria', 'configuracion'],
+        vendedor: ['dashboard', 'cotizaciones', 'crm', 'catalogo', 'productos'],
         tecnico: ['dashboard', 'cotizaciones', 'catalogo']
     };
 
@@ -1364,25 +1824,15 @@
 
     const CLAVES_CONFIG = Object.keys(CONFIG_DEFAULT);
 
-    function getUsuarioActual() {
-        return localStorage.getItem('usuario') || 'Sistema';
-    }
+    function getUsuarioActual() { return localStorage.getItem('usuario') || 'Sistema'; }
+    function getRolActual() { return localStorage.getItem('rol') || 'vendedor'; }
+    function getUsuarioId() { return localStorage.getItem('usuario_id') || ''; }
 
-    function getRolActual() {
-        return localStorage.getItem('rol') || 'vendedor';
-    }
-
-    function getUsuarioId() {
-        return localStorage.getItem('usuario_id') || '';
-    }
-
-    // ========== SEGURIDAD: Verificar sesión + TOKEN ==========
     if (!localStorage.getItem('admin_session') || !localStorage.getItem('token')) {
         localStorage.clear();
         window.location.href = 'login.html';
     }
 
-    // ========== 🔒 FETCH CON TOKEN JWT ==========
     async function fetchAuth(url, options = {}) {
         const token = localStorage.getItem('token');
         if (!token) {
@@ -1390,22 +1840,17 @@
             window.location.href = 'login.html';
             throw new Error('No autenticado');
         }
-
         const headers = { ...(options.headers || {}), 'Authorization': `Bearer ${token}` };
-
         if (options.body && !(options.body instanceof FormData)) {
             headers['Content-Type'] = 'application/json';
         }
-
         const response = await fetch(url, { ...options, headers });
-
-                if (response.status === 401) {
+        if (response.status === 401) {
             localStorage.clear();
             sessionStorage.setItem('mensaje_expirado', 'Su sesión ha expirado');
             window.location.href = 'login.html';
             throw new Error('Sesión expirada');
         }
-
         return response;
     }
 
@@ -1442,27 +1887,19 @@
         cargarAuditoria();
         cargarConfiguracion();
 
-        setTimeout(() => {
-            renderizarNotificaciones();
-        }, 1200);
-
+        setTimeout(() => { renderizarNotificaciones(); }, 1200);
         setInterval(renderizarNotificaciones, 60000);
     });
 
-    // ========== ROLES Y PERMISOS ==========
     function aplicarPermisos() {
         const permisos = PERMISOS_ROL[usuarioActualRol] || PERMISOS_ROL.vendedor;
         document.querySelectorAll('#sidebar-menu [data-permiso]').forEach(el => {
             const permiso = el.getAttribute('data-permiso').replace('-label', '');
-            if (!permisos.includes(permiso)) {
-                el.classList.add('oculto');
-            } else {
-                el.classList.remove('oculto');
-            }
+            if (!permisos.includes(permiso)) el.classList.add('oculto');
+            else el.classList.remove('oculto');
         });
     }
 
-    // ========== TEMA OSCURO ==========
     function toggleTema() {
         const actual = document.documentElement.getAttribute('data-theme') || 'light';
         const nuevo = actual === 'dark' ? 'light' : 'dark';
@@ -1477,7 +1914,7 @@
         icono.className = tema === 'dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
     }
 
-    // ========== BUSCADOR GLOBAL ==========
+    // BUSCADOR GLOBAL
     let busquedaResultados = [];
     let busquedaSeleccion = -1;
 
@@ -1490,78 +1927,40 @@
     function cerrarBuscadorGlobal() {
         document.getElementById('search-overlay').classList.remove('show');
         document.getElementById('search-input').value = '';
-        document.getElementById('search-results').innerHTML = `
-            <div class="search-empty">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                <p>Empieza a escribir para buscar</p>
-            </div>`;
+        document.getElementById('search-results').innerHTML = `<div class="search-empty"><i class="fa-solid fa-magnifying-glass"></i><p>Empieza a escribir para buscar</p></div>`;
     }
 
-        function buscarGlobal(query) {
+    function buscarGlobal(query) {
         if (!query || query.length < 2) {
-            document.getElementById('search-results').innerHTML = `
-                <div class="search-empty">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                    <p>Escribe al menos 2 caracteres</p>
-                </div>`;
+            document.getElementById('search-results').innerHTML = `<div class="search-empty"><i class="fa-solid fa-magnifying-glass"></i><p>Escribe al menos 2 caracteres</p></div>`;
             busquedaResultados = [];
             return;
         }
-
         const q = query.toLowerCase();
         const resultados = [];
 
-        // Buscar SOLO por nombre o ID en cotizaciones
         cacheCotizaciones.forEach(c => {
-            if ((c.nombre_cliente && c.nombre_cliente.toLowerCase().includes(q)) ||
-                String(c.id).includes(q)) {
-                resultados.push({
-                    tipo: 'Cotización', icono: 'fa-file-invoice-dollar', colorClass: 'cot',
-                    titulo: `#${c.id} · ${c.nombre_cliente}`,
-                    subtitulo: `${c.tipo_servicio || 'Sin servicio'} · ${c.telefono || 'Sin teléfono'}`,
-                    accion: () => verDetalleCotizacion(c.id)
-                });
+            if ((c.nombre_cliente && c.nombre_cliente.toLowerCase().includes(q)) || String(c.id).includes(q)) {
+                resultados.push({ tipo: 'Cotización', icono: 'fa-file-invoice-dollar', colorClass: 'cot', titulo: `#${c.id} · ${c.nombre_cliente}`, subtitulo: `${c.tipo_servicio || 'Sin servicio'} · ${c.telefono || 'Sin teléfono'}`, accion: () => verDetalleCotizacion(c.id) });
             }
         });
-
         cacheProductos.forEach(p => {
-            if ((p.nombre_producto && p.nombre_producto.toLowerCase().includes(q)) ||
-                String(p.id).includes(q)) {
-                resultados.push({
-                    tipo: 'Producto', icono: 'fa-box-open', colorClass: 'prod',
-                    titulo: p.nombre_producto,
-                    subtitulo: `$${parseFloat(p.precio||0).toFixed(2)} · Stock: ${p.stock ?? 0}`,
-                    accion: () => navegarA('productos', document.querySelectorAll('#sidebar-menu a')[4])
-                });
+            if ((p.nombre_producto && p.nombre_producto.toLowerCase().includes(q)) || String(p.id).includes(q)) {
+                resultados.push({ tipo: 'Producto', icono: 'fa-box-open', colorClass: 'prod', titulo: p.nombre_producto, subtitulo: `$${parseFloat(p.precio||0).toFixed(2)} · Stock: ${p.stock ?? 0}`, accion: () => navegarA('productos', document.querySelectorAll('#sidebar-menu a')[4]) });
             }
         });
-
         cacheServicios.forEach(s => {
-            if ((s.nombre_servicio && s.nombre_servicio.toLowerCase().includes(q)) ||
-                String(s.id_servicio).includes(q)) {
-                resultados.push({
-                    tipo: 'Servicio', icono: 'fa-layer-group', colorClass: 'serv',
-                    titulo: s.nombre_servicio,
-                    subtitulo: `$${parseFloat(s.precio_base||0).toFixed(2)} · ${s.estado ? 'Activo' : 'Inactivo'}`,
-                    accion: () => navegarA('catalogo', document.querySelectorAll('#sidebar-menu a')[2])
-                });
+            if ((s.nombre_servicio && s.nombre_servicio.toLowerCase().includes(q)) || String(s.id_servicio).includes(q)) {
+                resultados.push({ tipo: 'Servicio', icono: 'fa-layer-group', colorClass: 'serv', titulo: s.nombre_servicio, subtitulo: `$${parseFloat(s.precio_base||0).toFixed(2)} · ${s.estado ? 'Activo' : 'Inactivo'}`, accion: () => navegarA('catalogo', document.querySelectorAll('#sidebar-menu a')[2]) });
             }
         });
-
         if (usuarioActualRol === 'admin') {
             cacheUsuarios.forEach(u => {
-                if ((u.nombre && u.nombre.toLowerCase().includes(q)) ||
-                    (u.email && u.email.toLowerCase().includes(q))) {
-                    resultados.push({
-                        tipo: 'Usuario', icono: 'fa-user', colorClass: 'user',
-                        titulo: u.nombre,
-                        subtitulo: `${u.email} · ${u.rol || 'vendedor'}`,
-                        accion: () => navegarA('usuarios', document.querySelectorAll('#sidebar-menu a')[4])
-                    });
+                if ((u.nombre && u.nombre.toLowerCase().includes(q)) || (u.email && u.email.toLowerCase().includes(q))) {
+                    resultados.push({ tipo: 'Usuario', icono: 'fa-user', colorClass: 'user', titulo: u.nombre, subtitulo: `${u.email} · ${u.rol || 'vendedor'}`, accion: () => navegarA('usuarios', document.querySelectorAll('#sidebar-menu a')[4]) });
                 }
             });
         }
-
         busquedaResultados = resultados.slice(0, 20);
         busquedaSeleccion = busquedaResultados.length > 0 ? 0 : -1;
         renderizarResultadosBusqueda();
@@ -1569,42 +1968,26 @@
 
     function renderizarResultadosBusqueda() {
         const contenedor = document.getElementById('search-results');
-
         if (busquedaResultados.length === 0) {
-            contenedor.innerHTML = `
-                <div class="search-empty">
-                    <i class="fa-solid fa-face-frown"></i>
-                    <p>Sin resultados</p>
-                </div>`;
+            contenedor.innerHTML = `<div class="search-empty"><i class="fa-solid fa-face-frown"></i><p>Sin resultados</p></div>`;
             return;
         }
-
         const grupos = {};
         busquedaResultados.forEach((r, idx) => {
             if (!grupos[r.tipo]) grupos[r.tipo] = [];
             grupos[r.tipo].push({ ...r, index: idx });
         });
-
         let html = '';
         Object.entries(grupos).forEach(([tipo, items]) => {
             html += `<div class="search-group-label">${tipo}s (${items.length})</div>`;
             items.forEach(item => {
                 html += `
-                    <div class="search-result ${busquedaSeleccion === item.index ? 'selected' : ''}"
-                         data-index="${item.index}"
-                         onclick="ejecutarResultadoBusqueda(${item.index})">
-                        <div class="search-result-icon ${item.colorClass}">
-                            <i class="fa-solid ${item.icono}"></i>
-                        </div>
-                        <div class="search-result-body">
-                            <div class="search-result-title">${item.titulo}</div>
-                            <div class="search-result-sub">${item.subtitulo}</div>
-                        </div>
-                    </div>
-                `;
+                    <div class="search-result ${busquedaSeleccion === item.index ? 'selected' : ''}" data-index="${item.index}" onclick="ejecutarResultadoBusqueda(${item.index})">
+                        <div class="search-result-icon ${item.colorClass}"><i class="fa-solid ${item.icono}"></i></div>
+                        <div class="search-result-body"><div class="search-result-title">${item.titulo}</div><div class="search-result-sub">${item.subtitulo}</div></div>
+                    </div>`;
             });
         });
-
         contenedor.innerHTML = html;
     }
 
@@ -1615,31 +1998,25 @@
         setTimeout(() => r.accion(), 150);
     }
 
-    // ========== PAGINACIÓN ==========
+    // PAGINACIÓN
     function ordenarYpaginar(datos, tablaKey) {
         const cfg = paginacion[tablaKey];
         let resultado = [...(datos || [])];
-
         if (cfg.sortKey) {
             resultado.sort((a, b) => {
-                let va = a[cfg.sortKey];
-                let vb = b[cfg.sortKey];
-                if (va == null) va = '';
-                if (vb == null) vb = '';
-                if (typeof va === 'string') va = va.toLowerCase();
-                if (typeof vb === 'string') vb = vb.toLowerCase();
+                let va = a[cfg.sortKey]; let vb = b[cfg.sortKey];
+                if (va == null) va = ''; if (vb == null) vb = '';
+                if (typeof va === 'string') va = va.toLowerCase(); if (typeof vb === 'string') vb = vb.toLowerCase();
                 if (va < vb) return cfg.sortDir === 'asc' ? -1 : 1;
                 if (va > vb) return cfg.sortDir === 'asc' ? 1 : -1;
                 return 0;
             });
         }
-
         const total = resultado.length;
         const totalPages = Math.max(1, Math.ceil(total / cfg.perPage));
         if (cfg.page > totalPages) cfg.page = totalPages;
         const inicio = (cfg.page - 1) * cfg.perPage;
         const paginado = resultado.slice(inicio, inicio + cfg.perPage);
-
         return { paginado, total, totalPages, inicio };
     }
 
@@ -1648,38 +2025,27 @@
         const info = document.getElementById(`pagination-info-${tablaKey}`);
         const controls = document.getElementById(`pagination-controls-${tablaKey}`);
         if (!info || !controls) return;
-
         const fin = Math.min(inicio + cfg.perPage, total);
-        info.innerHTML = total === 0
-            ? 'Sin registros'
-            : `Mostrando <strong>${inicio + 1}</strong>–<strong>${fin}</strong> de <strong>${total}</strong>`;
-
+        info.innerHTML = total === 0 ? 'Sin registros' : `Mostrando <strong>${inicio + 1}</strong>–<strong>${fin}</strong> de <strong>${total}</strong>`;
         if (totalPages <= 1) { controls.innerHTML = ''; return; }
-
         let html = '';
         html += `<button ${cfg.page === 1 ? 'disabled' : ''} onclick="cambiarPagina('${tablaKey}', ${cfg.page - 1})"><i class="fa-solid fa-chevron-left"></i></button>`;
-
         const maxBotones = 5;
         let inicioPag = Math.max(1, cfg.page - Math.floor(maxBotones / 2));
         let finPag = Math.min(totalPages, inicioPag + maxBotones - 1);
         if (finPag - inicioPag < maxBotones - 1) inicioPag = Math.max(1, finPag - maxBotones + 1);
-
         if (inicioPag > 1) {
             html += `<button onclick="cambiarPagina('${tablaKey}', 1)">1</button>`;
             if (inicioPag > 2) html += `<button disabled>...</button>`;
         }
-
         for (let i = inicioPag; i <= finPag; i++) {
             html += `<button class="${i === cfg.page ? 'active' : ''}" onclick="cambiarPagina('${tablaKey}', ${i})">${i}</button>`;
         }
-
         if (finPag < totalPages) {
             if (finPag < totalPages - 1) html += `<button disabled>...</button>`;
             html += `<button onclick="cambiarPagina('${tablaKey}', ${totalPages})">${totalPages}</button>`;
         }
-
         html += `<button ${cfg.page === totalPages ? 'disabled' : ''} onclick="cambiarPagina('${tablaKey}', ${cfg.page + 1})"><i class="fa-solid fa-chevron-right"></i></button>`;
-
         controls.innerHTML = html;
     }
 
@@ -1701,12 +2067,8 @@
             th.addEventListener('click', () => {
                 const key = th.getAttribute('data-sort');
                 const cfg = paginacion[tablaKey];
-                if (cfg.sortKey === key) {
-                    cfg.sortDir = cfg.sortDir === 'asc' ? 'desc' : 'asc';
-                } else {
-                    cfg.sortKey = key;
-                    cfg.sortDir = 'asc';
-                }
+                if (cfg.sortKey === key) cfg.sortDir = cfg.sortDir === 'asc' ? 'desc' : 'asc';
+                else { cfg.sortKey = key; cfg.sortDir = 'asc'; }
                 tabla.querySelectorAll('th.sortable').forEach(t => {
                     t.classList.remove('sorted');
                     const ic = t.querySelector('.sort-icon');
@@ -1715,128 +2077,82 @@
                 th.classList.add('sorted');
                 const icono = th.querySelector('.sort-icon');
                 if (icono) icono.className = `fa-solid fa-sort-${cfg.sortDir === 'asc' ? 'up' : 'down'} sort-icon`;
-
                 callback();
             });
         });
     }
 
-    // ========== EXPORTAR CSV ==========
+    // EXPORTAR CSV
     function exportarCSV(tipo) {
-        let datos = [];
-        let nombreArchivo = '';
-
+        let datos = []; let nombreArchivo = '';
         switch (tipo) {
             case 'cotizaciones':
-                datos = cacheCotizaciones.map(c => ({
-                    ID: c.id, Cliente: c.nombre_cliente, Teléfono: c.telefono,
-                    Email: c.email_cliente || '', Servicio: c.tipo_servicio,
-                    "Horario Preferido": c.urgencia || '', Estatus: c.estatus || c.estado || 'pendiente',
-                    Fecha: c.fecha_registro || ''
-                }));
-                nombreArchivo = 'cotizaciones';
-                break;
+                datos = cacheCotizaciones.map(c => ({ ID: c.id, Cliente: c.nombre_cliente, Teléfono: c.telefono, Email: c.email_cliente || '', Servicio: c.tipo_servicio, "Horario Preferido": c.urgencia || '', Estatus: c.estatus || c.estado || 'pendiente', Fecha: c.fecha_registro || '' }));
+                nombreArchivo = 'cotizaciones'; break;
             case 'productos':
-                datos = cacheProductos.map(p => ({
-                    ID: p.id, Producto: p.nombre_producto, Precio: p.precio,
-                    Stock: p.stock, Descripción: p.descripcion || ''
-                }));
-                nombreArchivo = 'productos';
-                break;
+                datos = cacheProductos.map(p => ({ ID: p.id, Producto: p.nombre_producto, Precio: p.precio, Stock: p.stock, Descripción: p.descripcion || '' }));
+                nombreArchivo = 'productos'; break;
             case 'servicios':
-                datos = cacheServicios.map(s => ({
-                    ID: s.id_servicio, Servicio: s.nombre_servicio, Precio: s.precio_base,
-                    Estado: (s.estado === 1 || s.estado === true) ? 'Activo' : 'Inactivo',
-                    Descripción: s.descripcion || ''
-                }));
-                nombreArchivo = 'servicios';
-                break;
+                datos = cacheServicios.map(s => ({ ID: s.id_servicio, Servicio: s.nombre_servicio, Precio: s.precio_base, Estado: (s.estado === 1 || s.estado === true) ? 'Activo' : 'Inactivo', Descripción: s.descripcion || '' }));
+                nombreArchivo = 'servicios'; break;
             case 'usuarios':
-                datos = cacheUsuarios.map(u => ({
-                    ID: u.id, Nombre: u.nombre, Email: u.email,
-                    Rol: u.rol || 'vendedor', Registro: u.creado_en || ''
-                }));
-                nombreArchivo = 'usuarios';
-                break;
+                datos = cacheUsuarios.map(u => ({ ID: u.id, Nombre: u.nombre, Email: u.email, Rol: u.rol || 'vendedor', Registro: u.creado_en || '' }));
+                nombreArchivo = 'usuarios'; break;
             case 'auditoria':
-                datos = cacheAuditoria.map(a => ({
-                    ID: a.id, Tabla: a.tabla, Registro: a.registro_id,
-                    Acción: a.accion, Usuario: a.usuario || '', Fecha: a.fecha || ''
-                }));
-                nombreArchivo = 'auditoria';
-                break;
+                datos = cacheAuditoria.map(a => ({ ID: a.id, Tabla: a.tabla, Registro: a.registro_id, Acción: a.accion, Usuario: a.usuario || '', Fecha: a.fecha || '' }));
+                nombreArchivo = 'auditoria'; break;
         }
-
-        if (datos.length === 0) {
-            notificar('No hay datos para exportar', 'warning');
-            return;
-        }
-
+        if (datos.length === 0) { notificar('No hay datos para exportar', 'warning'); return; }
         const headers = Object.keys(datos[0]);
         const csvRows = [headers.join(',')];
-
         datos.forEach(row => {
             const valores = headers.map(h => {
                 let v = row[h] == null ? '' : String(row[h]);
-                if (v.includes(',') || v.includes('"') || v.includes('\n')) {
-                    v = '"' + v.replace(/"/g, '""') + '"';
-                }
+                if (v.includes(',') || v.includes('"') || v.includes('\n')) v = '"' + v.replace(/"/g, '""') + '"';
                 return v;
             });
             csvRows.push(valores.join(','));
         });
-
         const csv = '\uFEFF' + csvRows.join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
-        link.href = url;
-        link.download = `${nombreArchivo}_${new Date().toISOString().slice(0,10)}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-
+        link.href = url; link.download = `${nombreArchivo}_${new Date().toISOString().slice(0,10)}.csv`;
+        document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
         notificar(`Exportados ${datos.length} registros de ${tipo}`, 'success');
     }
 
-    // ========== UTILIDADES ==========
+    // UTILIDADES
     function toggleSidebar() {
         document.getElementById('sidebar').classList.toggle('show');
+        document.getElementById('sidebar-backdrop')?.classList.toggle('show');
     }
 
     function cerrarSesion(event) {
-    if (event) event.preventDefault();
-    // Borramos solo los datos de sesión, no el tema
-    localStorage.removeItem('admin_session');
-    localStorage.removeItem('token');
-    localStorage.removeItem('usuario_id');
-    localStorage.removeItem('usuario');
-    localStorage.removeItem('usuario_email');
-    localStorage.removeItem('rol');
-    
-    sessionStorage.clear();
-    window.location.href = 'login.html';
-}
+        if (event) event.preventDefault();
+        localStorage.removeItem('admin_session');
+        localStorage.removeItem('token');
+        localStorage.removeItem('usuario_id');
+        localStorage.removeItem('usuario');
+        localStorage.removeItem('usuario_email');
+        localStorage.removeItem('rol');
+        sessionStorage.clear();
+        window.location.href = 'login.html';
+    }
 
     function navegarA(idVista, el) {
         const permisos = PERMISOS_ROL[usuarioActualRol] || PERMISOS_ROL.vendedor;
-        if (!permisos.includes(idVista)) {
-            notificar('No tienes permiso para acceder a esta sección', 'warning');
-            return;
-        }
-
+        if (!permisos.includes(idVista)) { notificar('No tienes permiso para acceder a esta sección', 'warning'); return; }
         document.querySelectorAll('.vista-seccion').forEach(s => s.classList.add('d-none'));
         const vista = document.getElementById(`view-${idVista}`);
         if (vista) vista.classList.remove('d-none');
-
         document.querySelectorAll('#sidebar-menu li').forEach(li => li.classList.remove('active'));
         if (el) el.parentElement.classList.add('active');
-
         const titulos = {
             'dashboard': { titulo: 'Dashboard Principal', crumb: 'Dashboard' },
             'catalogo': { titulo: 'Catálogo de Servicios', crumb: 'Catálogo' },
             'cotizaciones': { titulo: 'Gestión de Cotizaciones', crumb: 'Cotizaciones' },
+            'crm': { titulo: 'CRM - Clientes', crumb: 'CRM' },
             'productos': { titulo: 'Gestión de Productos', crumb: 'Productos' },
             'usuarios': { titulo: 'Control de Usuarios', crumb: 'Usuarios' },
             'auditoria': { titulo: 'Registro de Auditoría', crumb: 'Auditoría' },
@@ -1845,11 +2161,11 @@
         const info = titulos[idVista] || { titulo: 'Panel de Control', crumb: 'Panel' };
         document.getElementById('titulo-seccion').innerText = info.titulo;
         document.getElementById('breadcrumb-current').innerText = info.crumb;
-
-        if (window.innerWidth <= 768) {
+        if (window.innerWidth <= 992) {
             document.getElementById('sidebar').classList.remove('show');
+            document.getElementById('sidebar-backdrop')?.classList.remove('show');
         }
-
+        if (idVista === 'crm') cargarCRM();
         if (idVista === 'auditoria') cargarAuditoria();
         if (idVista === 'configuracion') cargarConfiguracion();
     }
@@ -1857,89 +2173,39 @@
     function inicializarEventos() {
         document.getElementById('buscador-servicios')?.addEventListener('input', (e) => {
             const txt = e.target.value.toLowerCase();
-            cacheServiciosFiltrados = cacheServicios.filter(s =>
-                (s.nombre_servicio && s.nombre_servicio.toLowerCase().includes(txt)) ||
-                (s.descripcion && s.descripcion.toLowerCase().includes(txt))
-            );
-            paginacion.servicios.page = 1;
-            renderizarTablaServicios(cacheServiciosFiltrados);
+            cacheServiciosFiltrados = cacheServicios.filter(s => (s.nombre_servicio && s.nombre_servicio.toLowerCase().includes(txt)) || (s.descripcion && s.descripcion.toLowerCase().includes(txt)));
+            paginacion.servicios.page = 1; renderizarTablaServicios(cacheServiciosFiltrados);
         });
         document.getElementById('buscador-productos')?.addEventListener('input', (e) => {
             const txt = e.target.value.toLowerCase();
-            cacheProductosFiltrados = cacheProductos.filter(p =>
-                (p.nombre_producto && p.nombre_producto.toLowerCase().includes(txt)) ||
-                (p.descripcion && p.descripcion.toLowerCase().includes(txt))
-            );
-            paginacion.productos.page = 1;
-            renderizarTablaProductos(cacheProductosFiltrados);
+            cacheProductosFiltrados = cacheProductos.filter(p => (p.nombre_producto && p.nombre_producto.toLowerCase().includes(txt)) || (p.descripcion && p.descripcion.toLowerCase().includes(txt)));
+            paginacion.productos.page = 1; renderizarTablaProductos(cacheProductosFiltrados);
         });
-
         document.getElementById('servicio-estado')?.addEventListener('change', function() {
             document.getElementById('estado-label').innerText = this.checked ? 'Activo' : 'Inactivo';
         });
-
         document.getElementById('producto-imagen-file')?.addEventListener('change', function(e) {
-            const file = e.target.files[0];
-            if (!file) return;
-            subirImagen(file, 'producto');
+            const file = e.target.files[0]; if (!file) return; subirImagen(file, 'producto');
         });
         document.getElementById('servicio-imagen-file')?.addEventListener('change', function(e) {
-            const file = e.target.files[0];
-            if (!file) return;
-            subirImagen(file, 'servicio');
+            const file = e.target.files[0]; if (!file) return; subirImagen(file, 'servicio');
         });
-
         CLAVES_CONFIG.forEach(clave => {
             const input = document.getElementById('cfg-' + clave);
-            if (input) {
-                input.addEventListener('input', detectarCambiosSinGuardar);
-                input.addEventListener('change', detectarCambiosSinGuardar);
-            }
+            if (input) { input.addEventListener('input', detectarCambiosSinGuardar); input.addEventListener('change', detectarCambiosSinGuardar); }
         });
-
-        window.addEventListener('beforeunload', (e) => {
-            if (hayCambiosSinGuardar()) {
-                e.preventDefault();
-                e.returnValue = '';
-            }
-        });
-
+        window.addEventListener('beforeunload', (e) => { if (hayCambiosSinGuardar()) { e.preventDefault(); e.returnValue = ''; } });
         document.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-                e.preventDefault();
-                abrirBuscadorGlobal();
-                return;
-            }
-            if (e.key === 'Escape') {
-                if (document.getElementById('search-overlay').classList.contains('show')) {
-                    cerrarBuscadorGlobal();
-                }
-            }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirBuscadorGlobal(); return; }
+            if (e.key === 'Escape') { if (document.getElementById('search-overlay').classList.contains('show')) cerrarBuscadorGlobal(); }
             if (document.getElementById('search-overlay').classList.contains('show')) {
-                if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    if (busquedaSeleccion < busquedaResultados.length - 1) {
-                        busquedaSeleccion++;
-                        renderizarResultadosBusqueda();
-                        scrollResultadoSeleccionado();
-                    }
-                } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    if (busquedaSeleccion > 0) {
-                        busquedaSeleccion--;
-                        renderizarResultadosBusqueda();
-                        scrollResultadoSeleccionado();
-                    }
-                } else if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (busquedaSeleccion >= 0) ejecutarResultadoBusqueda(busquedaSeleccion);
-                }
+                if (e.key === 'ArrowDown') { e.preventDefault(); if (busquedaSeleccion < busquedaResultados.length - 1) { busquedaSeleccion++; renderizarResultadosBusqueda(); scrollResultadoSeleccionado(); } }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); if (busquedaSeleccion > 0) { busquedaSeleccion--; renderizarResultadosBusqueda(); scrollResultadoSeleccionado(); } }
+                else if (e.key === 'Enter') { e.preventDefault(); if (busquedaSeleccion >= 0) ejecutarResultadoBusqueda(busquedaSeleccion); }
             }
         });
-
         const searchInput = document.getElementById('search-input');
         if (searchInput) searchInput.addEventListener('input', (e) => buscarGlobal(e.target.value));
-
         aplicarOrdenamiento('tabla-servicios', 'servicios', () => renderizarTablaServicios(cacheServiciosFiltrados));
         aplicarOrdenamiento('tabla-cotizaciones', 'cotizaciones', () => renderizarTablaCotizaciones(cacheCotizacionesFiltradas));
         aplicarOrdenamiento('tabla-productos', 'productos', () => renderizarTablaProductos(cacheProductosFiltrados));
@@ -1952,66 +2218,46 @@
         if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
 
-    // ========== SUBIR IMÁGENES ==========
     async function subirImagen(file, tipo) {
-        if (!file.type.startsWith('image/')) {
-            notificar('Solo se permiten archivos de imagen', 'warning');
-            return;
-        }
-        if (file.size > 5 * 1024 * 1024) {
-            notificar('La imagen no debe pesar más de 5 MB', 'warning');
-            return;
-        }
-        const formData = new FormData();
-        formData.append('imagen', file);
+        if (!file.type.startsWith('image/')) { notificar('Solo se permiten archivos de imagen', 'warning'); return; }
+        if (file.size > 5 * 1024 * 1024) { notificar('La imagen no debe pesar más de 5 MB', 'warning'); return; }
+        const formData = new FormData(); formData.append('imagen', file);
         notificar('Subiendo imagen...', 'info');
         try {
             const response = await fetchAuth('/api/upload', { method: 'POST', body: formData });
             if (!response.ok) throw new Error('Error al subir');
             const data = await response.json();
-                        // Aseguramos que la ruta tenga la diagonal inicial para que el navegador la encuentre
             const urlFinal = data.url.startsWith('/') ? data.url : '/' + data.url;
-
             if (tipo === 'producto') {
                 document.getElementById('producto-imagen').value = urlFinal;
                 const preview = document.getElementById('producto-imagen-preview');
-                preview.style.display = 'block';
-                preview.querySelector('img').src = urlFinal;
+                preview.style.display = 'block'; preview.querySelector('img').src = urlFinal;
             } else if (tipo === 'servicio') {
                 document.getElementById('servicio-imagen').value = urlFinal;
                 const preview = document.getElementById('servicio-imagen-preview');
-                preview.style.display = 'block';
-                preview.querySelector('img').src = urlFinal;
+                preview.style.display = 'block'; preview.querySelector('img').src = urlFinal;
             }
             notificar('Imagen subida exitosamente ✅');
-        } catch (error) {
-            console.error(error);
-            notificar('Error al subir la imagen', 'danger');
-        }
+        } catch (error) { console.error(error); notificar('Error al subir la imagen', 'danger'); }
     }
 
-    // ========== CONFIGURACIÓN ==========
     function cargarConfiguracion() {
-        fetch('/api/configuracion')
-            .then(r => r.ok ? r.json() : {})
-            .then(data => {
-                cacheConfig = { ...CONFIG_DEFAULT, ...(data || {}) };
-                configServidor = { ...cacheConfig };
-                CLAVES_CONFIG.forEach(clave => {
-                    const input = document.getElementById('cfg-' + clave);
-                    if (input) input.value = cacheConfig[clave] || '';
-                });
-                actualizarIndicadorCambios();
-            })
-            .catch(() => {
-                cacheConfig = { ...CONFIG_DEFAULT };
-                configServidor = { ...cacheConfig };
-                CLAVES_CONFIG.forEach(clave => {
-                    const input = document.getElementById('cfg-' + clave);
-                    if (input) input.value = cacheConfig[clave] || '';
-                });
-                actualizarIndicadorCambios();
+        fetch('/api/configuracion').then(r => r.ok ? r.json() : {}).then(data => {
+            cacheConfig = { ...CONFIG_DEFAULT, ...(data || {}) };
+            configServidor = { ...cacheConfig };
+            CLAVES_CONFIG.forEach(clave => {
+                const input = document.getElementById('cfg-' + clave);
+                if (input) input.value = cacheConfig[clave] || '';
             });
+            actualizarIndicadorCambios();
+        }).catch(() => {
+            cacheConfig = { ...CONFIG_DEFAULT }; configServidor = { ...cacheConfig };
+            CLAVES_CONFIG.forEach(clave => {
+                const input = document.getElementById('cfg-' + clave);
+                if (input) input.value = cacheConfig[clave] || '';
+            });
+            actualizarIndicadorCambios();
+        });
     }
 
     function recogerValoresFormulario() {
@@ -2029,7 +2275,6 @@
     }
 
     function detectarCambiosSinGuardar() { actualizarIndicadorCambios(); }
-
     function actualizarIndicadorCambios() {
         const indicador = document.getElementById('unsaved-indicator');
         if (!indicador) return;
@@ -2062,37 +2307,38 @@
         e.preventDefault();
         const body = recogerValoresFormulario();
         if (!body.empresa_nombre) { notificar('El nombre es obligatorio', 'warning'); return; }
-        if (body.contacto_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.contacto_email)) {
-            notificar('El correo no es válido', 'warning'); return;
-        }
-        if (body.contacto_whatsapp && !/^\d+$/.test(body.contacto_whatsapp)) {
-            notificar('El WhatsApp debe tener solo números', 'warning'); return;
-        }
-
-        fetchAuth('/api/configuracion', {
-            method: 'POST',
-            body: JSON.stringify(body)
-        })
-        .then(r => { if (!r.ok) throw new Error('Error'); return r.json(); })
-        .then(() => {
-            cacheConfig = { ...cacheConfig, ...body };
-            configServidor = { ...body };
-            actualizarIndicadorCambios();
-            notificar('Configuración guardada');
-        })
-        .catch(() => notificar('Error al guardar la configuración', 'danger'));
+        if (body.contacto_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.contacto_email)) { notificar('El correo no es válido', 'warning'); return; }
+        if (body.contacto_whatsapp && !/^\d+$/.test(body.contacto_whatsapp)) { notificar('El WhatsApp debe tener solo números', 'warning'); return; }
+        fetchAuth('/api/configuracion', { method: 'POST', body: JSON.stringify(body) }).then(r => { if (!r.ok) throw new Error('Error'); return r.json(); }).then(() => {
+            cacheConfig = { ...cacheConfig, ...body }; configServidor = { ...body };
+            actualizarIndicadorCambios(); notificar('Configuración guardada');
+        }).catch(() => notificar('Error al guardar la configuración', 'danger'));
     }
 
-    // ========== COTIZACIONES ==========
-    function cargarCotizaciones() {
-        fetchAuth('/api/cotizaciones')
+    // COTIZACIONES
+    function cargarCotizaciones(mostrarAviso = false) {
+        const btn = document.querySelector('#view-cotizaciones button[onclick*="cargarCotizaciones"]');
+        const icono = btn?.querySelector('i');
+        if (btn) btn.disabled = true;
+        if (icono) icono.classList.add('fa-spin');
+
+        fetchAuth('/api/cotizaciones', { cache: 'no-store' })
             .then(r => r.ok ? r.json() : [])
             .then(data => {
-                cacheCotizaciones = data;
+                cacheCotizaciones = Array.isArray(data) ? data : [];
                 filtrarCotizacionesUI();
                 actualizarDashboardStats();
+                renderizarGraficas();
+                if (mostrarAviso) notificar('Cotizaciones actualizadas', 'success');
             })
-            .catch(() => console.warn('Error /api/cotizaciones'));
+            .catch(() => {
+                console.warn('Error /api/cotizaciones');
+                if (mostrarAviso) notificar('No se pudieron actualizar las cotizaciones', 'danger');
+            })
+            .finally(() => {
+                if (btn) btn.disabled = false;
+                if (icono) icono.classList.remove('fa-spin');
+            });
     }
 
     function filtrarCotizacionesUI() {
@@ -2106,7 +2352,7 @@
         const tbody = document.getElementById('tabla-cotizaciones-body');
         if (!tbody) return;
         if (!lista || lista.length === 0) {
-            tbody.innerHTML = `<tr class="empty-row"><td colspan="8">No hay cotizaciones registradas.</td></tr>`;
+            tbody.innerHTML = `<tr class="empty-row"><td colspan="8">Sin resultados</td></tr>`;
             renderizarPaginacion('cotizaciones', 0, 1, 0);
             return;
         }
@@ -2123,7 +2369,7 @@
                 <td class="small text-muted">${fecha}</td>
                 <td><span class="badge ${getBadgeColorCot(est)}">${est}</span></td>
                 <td class="text-end">
-                    <button class="btn-icon pdf me-1" onclick="generarPDFCotizacion(${c.id}, event)" title="PDF"><i class="fa-solid fa-file-pdf"></i></button>
+                    <button class="btn-icon pdf me-1" onclick="generarPDFCotizacion(${c.id})" title="PDF"><i class="fa-solid fa-file-pdf"></i></button>
                     <button class="btn-icon edit" onclick="verDetalleCotizacion(${c.id})" title="Ver"><i class="fa-solid fa-eye"></i></button>
                 </td>
             </tr>`;
@@ -2135,9 +2381,8 @@
         const c = cacheCotizaciones.find(x => x.id == id || x.id_cotizacion == id);
         if (!c) return;
         const est = c.estatus || c.estado || 'pendiente';
+        
         document.getElementById('cot-modal-titulo').innerText = `Cotización #${c.id} - ${c.nombre_cliente}`;
-        const empleadoAsignado = cacheUsuarios.find(u => u.id == c.id_usuario);
-        const nombreAtendio = empleadoAsignado ? empleadoAsignado.nombre : 'Sin asignar';
         document.getElementById('cot-modal-body').innerHTML = `
             <div class="row g-3 mb-3">
                 <div class="col-md-6">
@@ -2145,12 +2390,14 @@
                     <p class="m-0"><strong>Teléfono:</strong> ${c.telefono}</p>
                     <p class="m-0"><strong>Email:</strong> ${c.email_cliente || 'N/A'}</p>
                     <p class="m-0"><strong>Ubicación:</strong> ${c.ubicacion || 'N/A'}</p>
+                    <button class="btn-ghost mt-2 w-100" onclick="verHistorialCliente(${c.id})">
+                        <i class="fa-solid fa-clock-rotate-left"></i> Ver Historial del Cliente
+                    </button>
                 </div>
-                                <div class="col-md-6">
+                <div class="col-md-6">
                     <p class="m-0"><strong>Servicio:</strong> ${c.tipo_servicio}</p>
                     <p class="m-0"><strong>Horario Preferido:</strong> ${c.urgencia || 'No especificado'}</p>
                     <p class="m-0"><strong>Fecha:</strong> ${c.fecha_registro ? new Date(c.fecha_registro).toLocaleString() : 'N/A'}</p>
-                    <p class="m-0"><strong>Atendido por:</strong> <span class="badge bg-primary">${nombreAtendio}</span></p>
                 </div>
             </div>
             <hr>
@@ -2158,186 +2405,226 @@
             <div class="mb-3"><label class="fw-semibold small">Detalles:</label><div class="p-3 bg-light rounded small">${c.detalles || 'Sin detalles'}</div></div>
             <div class="mb-3"><label class="fw-semibold small">Mensaje:</label><div class="p-3 bg-light rounded small">${c.mensaje_adicional || 'Ninguno'}</div></div>
             <hr>
-            <div class="mb-3">
-                <label class="fw-semibold small d-block mb-2">Cambiar Estatus:</label>
-                <select class="form-select" id="cambio-estatus-${c.id}">
-                    <option value="pendiente" ${est==='pendiente'?'selected':''}>Pendiente</option>
-                    <option value="contactado" ${est==='contactado'?'selected':''}>Contactado</option>
-                    <option value="enviada" ${est==='enviada'?'selected':''}>Enviada</option>
-                    <option value="cerrada" ${est==='cerrada'?'selected':''}>Cerrada</option>
-                </select>
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="fw-semibold small d-block mb-2">Cambiar Estatus:</label>
+                    <select class="form-select" id="cambio-estatus-${c.id}">
+                        <option value="pendiente" ${est==='pendiente'?'selected':''}>Pendiente</option>
+                        <option value="contactado" ${est==='contactado'?'selected':''}>Contactado</option>
+                        <option value="enviada" ${est==='enviada'?'selected':''}>Enviada</option>
+                        <option value="cerrada" ${est==='cerrada'?'selected':''}>Cerrada</option>
+                    </select>
+                </div>
             </div>
-            <div class="d-flex gap-2">
-                <button class="btn-primary-brand flex-fill justify-content-center" onclick="guardarEstatusCotizacion(${c.id})"><i class="fa-solid fa-floppy-disk"></i> Guardar Estatus</button>
-                <button class="btn-ghost" onclick="generarPDFCotizacion(${c.id}, event)"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn-primary-brand flex-fill justify-content-center" onclick="guardarEstatusCotizacion(${c.id})"><i class="fa-solid fa-floppy-disk"></i> Guardar Cambios</button>
+                <button class="btn-ghost" onclick="generarPDFCotizacion(${c.id})"><i class="fa-solid fa-file-pdf"></i> PDF</button>
             </div>
         `;
         modalCotizacion.show();
     }
 
-        function guardarEstatusCotizacion(id) {
-        const selector = document.getElementById(`cambio-estatus-${id}`);
-        const nuevo = selector ? selector.value : 'pendiente';
-        
-        // 1. Deshabilitamos el botón para evitar dobles clics mientras carga
+    function guardarEstatusCotizacion(id) {
+        const selectorEstatus = document.getElementById(`cambio-estatus-${id}`);
+        const nuevoEstatus = selectorEstatus ? selectorEstatus.value : 'pendiente';
+
         const btnGuardar = document.querySelector(`#cambio-estatus-${id}`).closest('.modal-body').querySelector('.btn-primary-brand');
         const textoOriginal = btnGuardar.innerHTML;
         btnGuardar.disabled = true;
         btnGuardar.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
 
-        // 2. Hacemos la petición al servidor PRIMERO
         fetchAuth(`/api/cotizaciones/${id}`, {
             method: 'PUT',
-            body: JSON.stringify({ estatus: nuevo })
+            body: JSON.stringify({ estatus: nuevoEstatus })
         })
         .then(response => {
             if (!response.ok) throw new Error('Error del servidor');
             return response.json();
         })
         .then(() => {
-            // 3. SI EL SERVIDOR RESPONDE BIEN, actualizamos la pantalla
-                        // 3. SI EL SERVIDOR RESPONDE BIEN, actualizamos la pantalla
             const cot = cacheCotizaciones.find(x => x.id == id || x.id_cotizacion == id);
-            if (cot) { 
-                cot.estatus = nuevo; 
-                cot.estado = nuevo; 
-                cot.id_usuario = getUsuarioId(); // 👈 ESTA ES LA LÍNEA MÁGICA QUE FALTABA
-            }
-            
+            if (cot) { cot.estatus = nuevoEstatus; cot.estado = nuevoEstatus; }
             filtrarCotizacionesUI();
             actualizarDashboardStats();
             modalCotizacion.hide();
-            notificar('Estatus actualizado y guardado en la base de datos ✅', 'success');
+            notificar('Estatus actualizado correctamente ✅', 'success');
         })
         .catch((error) => {
-            // 4. SI HAY ERROR DE RED, mostramos alerta y NO cambiamos nada
             console.error(error);
-            notificar('Error de red: No se pudo conectar con el servidor. El estatus NO se ha cambiado.', 'danger');
-            
-            // Restauramos el botón y dejamos el modal abierto
+            notificar('No se pudo guardar el cambio. Revisa la conexión con el servidor.', 'danger');
             btnGuardar.disabled = false;
             btnGuardar.innerHTML = textoOriginal;
         });
     }
 
-    // ========== PDF ==========
-        function generarPDFCotizacion(id) {
+    function verHistorialCliente(idCotizacion) {
+        // Primero recuperamos la cotización seleccionada para no comparar valores vacíos.
+        const cotSeleccionada = cacheCotizaciones.find(c => c.id == idCotizacion || c.id_cotizacion == idCotizacion);
+        if (!cotSeleccionada) {
+            notificar('No se encontró la cotización seleccionada.', 'danger');
+            return;
+        }
+
+        const emailSeleccionado = (cotSeleccionada.email_cliente || '').trim().toLowerCase();
+        const telefonoSeleccionado = (cotSeleccionada.telefono || '').replace(/\D/g, '');
+
+        // El correo es el identificador preferente. Si no existe, se utiliza el teléfono.
+        // Nunca se comparan campos vacíos, porque eso puede hacer coincidir a todos los clientes.
+        let historial = [];
+        if (emailSeleccionado) {
+            historial = cacheCotizaciones.filter(c =>
+                (c.email_cliente || '').trim().toLowerCase() === emailSeleccionado
+            );
+        } else if (telefonoSeleccionado) {
+            historial = cacheCotizaciones.filter(c =>
+                (c.telefono || '').replace(/\D/g, '') === telefonoSeleccionado
+            );
+        } else {
+            historial = [cotSeleccionada];
+        }
+
+        if (historial.length <= 1) {
+            notificar('Este cliente no tiene otras cotizaciones previas registradas.', 'info');
+            return;
+        }
+
+        let htmlHistorial = '<div class="list-group">';
+        historial.forEach(h => {
+            const fecha = h.fecha_registro ? new Date(h.fecha_registro).toLocaleDateString() : 'N/A';
+            const est = h.estatus || h.estado || 'pendiente';
+            htmlHistorial += `
+                <div class="list-group-item bg-light border mb-2 rounded">
+                    <div class="d-flex justify-content-between">
+                        <strong>#${h.id} - ${h.tipo_servicio || 'Servicio no especificado'}</strong>
+                        <span class="badge bg-dark">${est}</span>
+                    </div>
+                    <small class="text-muted d-block mt-1"><i class="fa-regular fa-calendar"></i> Fecha: ${fecha}</small>
+                    <small class="text-muted d-block">Falla: ${h.falla_detectada || 'Sin datos'}</small>
+                </div>
+            `;
+        });
+        htmlHistorial += '</div>';
+
+        document.getElementById('cot-modal-titulo').innerText = `Historial de: ${cotSeleccionada.nombre_cliente || 'Cliente'}`;
+        document.getElementById('cot-modal-body').innerHTML = `
+            ${htmlHistorial}
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn-ghost w-100" onclick="verDetalleCotizacion(${cotSeleccionada.id})"><i class="fa-solid fa-arrow-left"></i> Volver a la cotización</button>
+            </div>
+        `;
+    }
+
+    // GRÁFICAS
+    let chartEstatus = null;
+    let chartServicios = null;
+
+    function renderizarGraficas() {
+        const estatusCounts = { pendiente: 0, contactado: 0, enviada: 0, cerrada: 0 };
+        cacheCotizaciones.forEach(c => {
+            const est = (c.estatus || c.estado || 'pendiente').toLowerCase();
+            if (estatusCounts[est] !== undefined) estatusCounts[est]++;
+        });
+
+        const ctxEstatus = document.getElementById('graficaEstatus');
+        if (ctxEstatus) {
+            if (chartEstatus) chartEstatus.destroy();
+            chartEstatus = new Chart(ctxEstatus, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Pendientes', 'Contactados', 'Enviadas', 'Cerradas'],
+                    datasets: [{
+                        data: [estatusCounts.pendiente, estatusCounts.contactado, estatusCounts.enviada, estatusCounts.cerrada],
+                        backgroundColor: ['#f59e0b', '#3b82f6', '#06b6d4', '#10b981'],
+                        borderWidth: 0
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+        }
+
+        const serviciosCounts = {};
+        cacheCotizaciones.forEach(c => {
+            const serv = c.tipo_servicio || 'Otro';
+            serviciosCounts[serv] = (serviciosCounts[serv] || 0) + 1;
+        });
+
+        const topServicios = Object.entries(serviciosCounts).sort((a, b) => b[1] - a[1]).slice(0, 4);
+        
+        const ctxServicios = document.getElementById('graficaServicios');
+        if (ctxServicios) {
+            if (chartServicios) chartServicios.destroy();
+            chartServicios = new Chart(ctxServicios, {
+                type: 'bar',
+                data: {
+                    labels: topServicios.map(s => s[0].length > 20 ? s[0].substring(0, 20) + '...' : s[0]),
+                    datasets: [{
+                        label: 'Solicitudes',
+                        data: topServicios.map(s => s[1]),
+                        backgroundColor: '#6b0d25',
+                        borderRadius: 6
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+            });
+        }
+    }
+
+    // PDF
+    function generarPDFCotizacion(id) {
         const c = cacheCotizaciones.find(x => x.id == id || x.id_cotizacion == id);
         if (!c) { notificar('Cotización no encontrada', 'danger'); return; }
-        
         try {
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF();
-            
-            const primary = [107, 13, 37];
-            const slate = [15, 23, 42];
-            const muted = [100, 116, 139];
-
-            // --- DISEÑO DEL PDF ---
-            doc.setFillColor(...primary);
-            doc.rect(0, 0, 210, 32, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.setFontSize(20);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Access Tecnología', 15, 15);
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'normal');
-            doc.text('Soluciones tecnológicas a tu medida', 15, 22);
-            doc.setFontSize(9);
-            doc.text('Cotización', 195, 15, { align: 'right' });
-            doc.setFontSize(14);
-            doc.setFont('helvetica', 'bold');
-            doc.text(`#${c.id}`, 195, 23, { align: 'right' });
-
+            const primary = [107, 13, 37]; const slate = [15, 23, 42]; const muted = [100, 116, 139];
+            doc.setFillColor(...primary); doc.rect(0, 0, 210, 32, 'F');
+            doc.setTextColor(255, 255, 255); doc.setFontSize(20); doc.setFont('helvetica', 'bold'); doc.text('Access Tecnología', 15, 15);
+            doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.text('Soluciones tecnológicas a tu medida', 15, 22);
+            doc.setFontSize(9); doc.text('Cotización', 195, 15, { align: 'right' });
+            doc.setFontSize(14); doc.setFont('helvetica', 'bold'); doc.text(`#${c.id}`, 195, 23, { align: 'right' });
             let y = 48;
-            doc.setTextColor(...slate);
-            doc.setFontSize(12);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Información del Cliente', 15, y);
-            doc.setDrawColor(...primary);
-            doc.setLineWidth(0.5);
-            doc.line(15, y + 2, 195, y + 2);
-            y += 10;
-
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...muted);
+            doc.setTextColor(...slate); doc.setFontSize(12); doc.setFont('helvetica', 'bold'); doc.text('Información del Cliente', 15, y);
+            doc.setDrawColor(...primary); doc.setLineWidth(0.5); doc.line(15, y + 2, 195, y + 2); y += 10;
+            doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.setTextColor(...muted);
             const fila = (label, valor) => {
-                doc.setFont('helvetica', 'bold');
-                doc.setTextColor(...slate);
-                doc.text(`${label}:`, 15, y);
-                doc.setFont('helvetica', 'normal');
-                doc.setTextColor(...muted);
-                doc.text(String(valor || 'N/A'), 55, y);
-                y += 7;
+                doc.setFont('helvetica', 'bold'); doc.setTextColor(...slate); doc.text(`${label}:`, 15, y);
+                doc.setFont('helvetica', 'normal'); doc.setTextColor(...muted); doc.text(String(valor || 'N/A'), 55, y); y += 7;
             };
-            fila('Nombre', c.nombre_cliente);
-            fila('Teléfono', c.telefono);
-            fila('Email', c.email_cliente);
-            fila('Ubicación', c.ubicacion);
-            fila('Servicio', c.tipo_servicio);
+            fila('Nombre', c.nombre_cliente); fila('Teléfono', c.telefono); fila('Email', c.email_cliente);
+            fila('Ubicación', c.ubicacion); fila('Servicio', c.tipo_servicio);
             fila('Horario Preferido', c.urgencia || 'No especificado');
             fila('Fecha', c.fecha_registro ? new Date(c.fecha_registro).toLocaleString('es-MX') : 'N/A');
-
             y += 5;
-            doc.setTextColor(...slate);
-            doc.setFontSize(12);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Detalles del Servicio', 15, y);
-            doc.setDrawColor(...primary);
-            doc.line(15, y + 2, 195, y + 2);
-            y += 10;
-
+            doc.setTextColor(...slate); doc.setFontSize(12); doc.setFont('helvetica', 'bold'); doc.text('Detalles del Servicio', 15, y);
+            doc.setDrawColor(...primary); doc.line(15, y + 2, 195, y + 2); y += 10;
             const bloque = (titulo, texto) => {
-                doc.setFontSize(10);
-                doc.setFont('helvetica', 'bold');
-                doc.setTextColor(...slate);
-                doc.text(titulo, 15, y);
-                y += 6;
-                doc.setFont('helvetica', 'normal');
-                doc.setTextColor(...muted);
-                const lineas = doc.splitTextToSize(texto || 'Sin datos', 175);
-                doc.text(lineas, 15, y);
-                y += lineas.length * 5 + 6;
-                if (y > 250) { doc.addPage(); y = 20; }
+                doc.setFontSize(10); doc.setFont('helvetica', 'bold'); doc.setTextColor(...slate); doc.text(titulo, 15, y); y += 6;
+                doc.setFont('helvetica', 'normal'); doc.setTextColor(...muted);
+                const lineas = doc.splitTextToSize(texto || 'Sin datos', 175); doc.text(lineas, 15, y);
+                y += lineas.length * 5 + 6; if (y > 250) { doc.addPage(); y = 20; }
             };
-            bloque('Falla Detectada', c.falla_detectada);
-            bloque('Detalles', c.detalles);
-            bloque('Mensaje Adicional', c.mensaje_adicional);
-
+            bloque('Falla Detectada', c.falla_detectada); bloque('Detalles', c.detalles); bloque('Mensaje Adicional', c.mensaje_adicional);
             const totalPaginas = doc.getNumberOfPages();
             for (let i = 1; i <= totalPaginas; i++) {
-                doc.setPage(i);
-                doc.setDrawColor(220);
-                doc.line(15, 280, 195, 280);
-                doc.setFontSize(8);
-                doc.setTextColor(...muted);
-                doc.setFont('helvetica', 'normal');
+                doc.setPage(i); doc.setDrawColor(220); doc.line(15, 280, 195, 280);
+                doc.setFontSize(8); doc.setTextColor(...muted); doc.setFont('helvetica', 'normal');
                 doc.text('Access Tecnología · access-tecnologia@hotmail.com · 55 4663 9612', 15, 286);
                 doc.text(`Página ${i} de ${totalPaginas}`, 195, 286, { align: 'right' });
             }
-
-            // Descarga automática (como al principio)
             doc.save(`Cotizacion_${c.id}_${(c.nombre_cliente || 'Cliente').replace(/\s+/g, '_')}.pdf`);
-            notificar('PDF generado correctamente', 'success');
-            
+            notificar('PDF generado correctamente');
         } catch (error) {
             console.error(error);
             notificar('Habilite las descargas para este sitio', 'warning');
         }
     }
 
-    // ========== SERVICIOS ==========
+    // SERVICIOS
     function cargarServicios() {
-        fetchAuth('/api/servicios')
-            .then(r => r.ok ? r.json() : [])
-            .then(data => {
-                cacheServicios = data;
-                cacheServiciosFiltrados = data;
-                renderizarTablaServicios(data);
-                actualizarDashboardStats();
-            })
-            .catch(() => console.warn('Error /api/servicios'));
+        fetchAuth('/api/servicios').then(r => r.ok ? r.json() : []).then(data => {
+            cacheServicios = data; cacheServiciosFiltrados = data;
+            renderizarTablaServicios(data); actualizarDashboardStats();
+        }).catch(() => console.warn('Error /api/servicios'));
     }
 
     function renderizarTablaServicios(lista) {
@@ -2345,8 +2632,7 @@
         if (!tbody) return;
         if (!lista || lista.length === 0) {
             tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No hay servicios registrados.</td></tr>`;
-            renderizarPaginacion('servicios', 0, 1, 0);
-            return;
+            renderizarPaginacion('servicios', 0, 1, 0); return;
         }
         const { paginado, total, totalPages, inicio } = ordenarYpaginar(lista, 'servicios');
         tbody.innerHTML = paginado.map(s => {
@@ -2367,14 +2653,10 @@
     }
 
     function abrirModalCrearServicio() {
-        document.getElementById('formServicio').reset();
-        document.getElementById('servicio-id').value = '';
-        document.getElementById('servicio-estado').checked = true;
-        document.getElementById('estado-label').innerText = 'Activo';
-        document.getElementById('servicio-detalle').value = '';
-        document.getElementById('modalServicioTitulo').innerText = 'Añadir Nuevo Servicio';
-        document.getElementById('servicio-imagen-preview').style.display = 'none';
-        modalServicio.show();
+        document.getElementById('formServicio').reset(); document.getElementById('servicio-id').value = '';
+        document.getElementById('servicio-estado').checked = true; document.getElementById('estado-label').innerText = 'Activo';
+        document.getElementById('servicio-detalle').value = ''; document.getElementById('modalServicioTitulo').innerText = 'Añadir Nuevo Servicio';
+        document.getElementById('servicio-imagen-preview').style.display = 'none'; modalServicio.show();
     }
 
     function abrirModalEditarServicio(id) {
@@ -2390,13 +2672,9 @@
         document.getElementById('servicio-estado').checked = activo;
         document.getElementById('estado-label').innerText = activo ? 'Activo' : 'Inactivo';
         document.getElementById('modalServicioTitulo').innerText = `Editar Servicio #${id}`;
-                const previewS = document.getElementById('servicio-imagen-preview');
-        if (s.imagen_url) {
-            previewS.style.display = 'block';
-            previewS.querySelector('img').src = s.imagen_url.startsWith('/') ? s.imagen_url : '/' + s.imagen_url;
-        } else {
-            previewS.style.display = 'none';
-        }
+        const previewS = document.getElementById('servicio-imagen-preview');
+        if (s.imagen_url) { previewS.style.display = 'block'; previewS.querySelector('img').src = s.imagen_url.startsWith('/') ? s.imagen_url : '/' + s.imagen_url; }
+        else previewS.style.display = 'none';
         modalServicio.show();
     }
 
@@ -2411,10 +2689,7 @@
             estado: document.getElementById('servicio-estado').checked ? 1 : 0
         };
         if (!body.nombre_servicio) { notificar('El nombre es obligatorio', 'warning'); return; }
-        fetchAuth(id ? `/api/servicios/${id}` : '/api/servicios', {
-            method: id ? 'PUT' : 'POST',
-            body: JSON.stringify(body)
-        })
+        fetchAuth(id ? `/api/servicios/${id}` : '/api/servicios', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) })
         .then(r => { if (!r.ok) throw new Error('Error'); return r.json(); })
         .then((data) => {
             if (id) {
@@ -2424,43 +2699,27 @@
                 const nuevo = (data && (data.id_servicio || data.id)) ? { ...body, ...data, id_servicio: data.id_servicio || data.id } : { ...body, id_servicio: Date.now() };
                 cacheServicios.unshift(nuevo);
             }
-            cacheServiciosFiltrados = cacheServicios;
-            renderizarTablaServicios(cacheServicios);
-            actualizarDashboardStats();
-            modalServicio.hide();
-            notificar(id ? 'Servicio actualizado' : 'Servicio creado');
-        })
-        .catch(err => notificar('Error: ' + err.message, 'danger'));
+            cacheServiciosFiltrados = cacheServicios; renderizarTablaServicios(cacheServicios);
+            actualizarDashboardStats(); modalServicio.hide(); notificar(id ? 'Servicio actualizado' : 'Servicio creado');
+        }).catch(err => notificar('Error: ' + err.message, 'danger'));
     }
 
     function eliminarServicio(id) {
         if (!confirm(`¿Eliminar servicio #${id}?`)) return;
-        fetchAuth(`/api/servicios/${id}`, { method: 'DELETE' })
-        .then(() => {
+        fetchAuth(`/api/servicios/${id}`, { method: 'DELETE' }).then(() => {
             cacheServicios = cacheServicios.filter(s => s.id_servicio != id);
-            cacheServiciosFiltrados = cacheServicios;
-            renderizarTablaServicios(cacheServicios);
-            actualizarDashboardStats();
-            notificar('Servicio eliminado');
-        })
-        .catch(() => notificar('Error al eliminar', 'danger'));
+            cacheServiciosFiltrados = cacheServicios; renderizarTablaServicios(cacheServicios);
+            actualizarDashboardStats(); notificar('Servicio eliminado');
+        }).catch(() => notificar('Error al eliminar', 'danger'));
     }
 
-    // ========== PRODUCTOS ==========
+    // PRODUCTOS
     function cargarProductos() {
-        fetchAuth('/api/productos')
-            .then(r => r.ok ? r.json() : [])
-            .then(data => {
-                cacheProductos = Array.isArray(data) ? data : [];
-                cacheProductosFiltrados = cacheProductos;
-                renderizarTablaProductos(cacheProductos);
-                renderizarNotificaciones();
-            })
-            .catch(() => {
-                cacheProductos = [];
-                cacheProductosFiltrados = [];
-                renderizarTablaProductos([]);
-            });
+        fetchAuth('/api/productos').then(r => r.ok ? r.json() : []).then(data => {
+            cacheProductos = Array.isArray(data) ? data : [];
+            cacheProductosFiltrados = cacheProductos; renderizarTablaProductos(cacheProductos);
+            renderizarNotificaciones();
+        }).catch(() => { cacheProductos = []; cacheProductosFiltrados = []; renderizarTablaProductos([]); });
     }
 
     function renderizarTablaProductos(lista) {
@@ -2468,8 +2727,7 @@
         if (!tbody) return;
         if (!lista || lista.length === 0) {
             tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No hay productos registrados.</td></tr>`;
-            renderizarPaginacion('productos', 0, 1, 0);
-            return;
+            renderizarPaginacion('productos', 0, 1, 0); return;
         }
         const { paginado, total, totalPages, inicio } = ordenarYpaginar(lista, 'productos');
         tbody.innerHTML = paginado.map(p => {
@@ -2491,13 +2749,10 @@
     }
 
     function abrirModalCrearProducto() {
-        document.getElementById('formProducto').reset();
-        document.getElementById('producto-id').value = '';
-        document.getElementById('producto-stock').value = 0;
-        document.getElementById('producto-precio').value = '0.00';
+        document.getElementById('formProducto').reset(); document.getElementById('producto-id').value = '';
+        document.getElementById('producto-stock').value = 0; document.getElementById('producto-precio').value = '0.00';
         document.getElementById('modalProductoTitulo').innerText = 'Añadir Nuevo Producto';
-        document.getElementById('producto-imagen-preview').style.display = 'none';
-        modalProducto.show();
+        document.getElementById('producto-imagen-preview').style.display = 'none'; modalProducto.show();
     }
 
     function abrirModalEditarProducto(id) {
@@ -2510,13 +2765,9 @@
         document.getElementById('producto-imagen').value = p.imagen || '';
         document.getElementById('producto-descripcion').value = p.descripcion || '';
         document.getElementById('modalProductoTitulo').innerText = `Editar Producto #${id}`;
-                const previewP = document.getElementById('producto-imagen-preview');
-        if (p.imagen) {
-            previewP.style.display = 'block';
-            previewP.querySelector('img').src = p.imagen.startsWith('/') ? p.imagen : '/' + p.imagen;
-        } else {
-            previewP.style.display = 'none';
-        }
+        const previewP = document.getElementById('producto-imagen-preview');
+        if (p.imagen) { previewP.style.display = 'block'; previewP.querySelector('img').src = p.imagen.startsWith('/') ? p.imagen : '/' + p.imagen; }
+        else previewP.style.display = 'none';
         modalProducto.show();
     }
 
@@ -2527,30 +2778,20 @@
         const stock = parseInt(document.getElementById('producto-stock').value) || 0;
         if (!nombre) { notificar('El nombre es obligatorio', 'warning'); return; }
         if (isNaN(precio) || precio < 0) { notificar('Precio inválido', 'warning'); return; }
-
         if (isNaN(stock) || stock < 0) { notificar('El stock no puede ser un número negativo', 'warning'); return; }
-
         const body = {
             nombre_producto: nombre,
             descripcion: document.getElementById('producto-descripcion').value.trim() || null,
             precio, stock,
             imagen: document.getElementById('producto-imagen').value.trim() || null
         };
-
-        fetchAuth(id ? `/api/productos/${id}` : '/api/productos', {
-            method: id ? 'PUT' : 'POST',
-            body: JSON.stringify(body)
-        })
+        fetchAuth(id ? `/api/productos/${id}` : '/api/productos', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) })
         .then(async r => {
             if (r.status >= 200 && r.status < 300) { try { await r.json(); } catch(e){} return true; }
             throw new Error(`HTTP ${r.status}`);
-        })
-        .then(() => {
-            modalProducto.hide();
-            cargarProductos();
-            notificar(id ? 'Producto actualizado' : 'Producto creado');
-        })
-        .catch(err => notificar('Error: ' + err.message, 'danger'));
+        }).then(() => {
+            modalProducto.hide(); cargarProductos(); notificar(id ? 'Producto actualizado' : 'Producto creado');
+        }).catch(err => notificar('Error: ' + err.message, 'danger'));
     }
 
     function eliminarProducto(id) {
@@ -2560,16 +2801,12 @@
         .catch(err => notificar('Error: ' + err.message, 'danger'));
     }
 
-    // ========== USUARIOS ==========
+    // USUARIOS
     function cargarUsuarios() {
-        fetchAuth('/api/usuarios')
-            .then(r => r.ok ? r.json() : [])
-            .then(data => {
-                cacheUsuarios = Array.isArray(data) ? data : [];
-                renderizarTablaUsuarios(cacheUsuarios);
-                actualizarDashboardStats();
-            })
-            .catch(() => console.warn('Error /api/usuarios'));
+        fetchAuth('/api/usuarios').then(r => r.ok ? r.json() : []).then(data => {
+            cacheUsuarios = Array.isArray(data) ? data : [];
+            renderizarTablaUsuarios(cacheUsuarios); actualizarDashboardStats();
+        }).catch(() => console.warn('Error /api/usuarios'));
     }
 
     function renderizarTablaUsuarios(lista) {
@@ -2577,8 +2814,7 @@
         if (!tbody) return;
         if (!lista || lista.length === 0) {
             tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No hay usuarios registrados.</td></tr>`;
-            renderizarPaginacion('usuarios', 0, 1, 0);
-            return;
+            renderizarPaginacion('usuarios', 0, 1, 0); return;
         }
         const { paginado, total, totalPages, inicio } = ordenarYpaginar(lista, 'usuarios');
         tbody.innerHTML = paginado.map(u => {
@@ -2604,51 +2840,33 @@
     }
 
     function abrirModalCrearUsuario() {
-        if (usuarioActualRol !== 'admin') {
-            notificar('Solo un administrador puede crear usuarios', 'warning');
-            return;
-        }
-        document.getElementById('formUsuario').reset();
-        document.getElementById('usuario-id').value = '';
-        document.getElementById('usuario-rol').value = 'vendedor';
-        document.getElementById('usuario-rol').disabled = false;
-        document.getElementById('rol-aviso').style.display = 'none';
-        document.getElementById('modalUsuarioTitulo').innerText = 'Nuevo Usuario';
-        document.getElementById('btn-usuario-texto').innerText = 'Registrar';
-        document.getElementById('usuario-password-label').innerText = 'Contraseña';
-        document.getElementById('usuario-password').required = true;
-        document.getElementById('usuario-password-hint').style.display = 'none';
+        if (usuarioActualRol !== 'admin') { notificar('Solo un administrador puede crear usuarios', 'warning'); return; }
+        document.getElementById('formUsuario').reset(); document.getElementById('usuario-id').value = '';
+        document.getElementById('usuario-rol').value = 'vendedor'; document.getElementById('usuario-rol').disabled = false;
+        document.getElementById('rol-aviso').style.display = 'none'; document.getElementById('modalUsuarioTitulo').innerText = 'Nuevo Usuario';
+        document.getElementById('btn-usuario-texto').innerText = 'Registrar'; document.getElementById('usuario-password-label').innerText = 'Contraseña';
+        document.getElementById('usuario-password').required = true; document.getElementById('usuario-password-hint').style.display = 'none';
         modalUsuario.show();
     }
 
     function abrirModalEditarUsuario(id) {
         const u = cacheUsuarios.find(x => x.id == id);
         if (!u) return;
-
         const esMiPropioPerfil = String(id) === String(getUsuarioId());
         const soyAdmin = usuarioActualRol === 'admin';
-
-        if (!soyAdmin && !esMiPropioPerfil) {
-            notificar('No tienes permiso para editar otros usuarios', 'warning');
-            return;
-        }
-
+        if (!soyAdmin && !esMiPropioPerfil) { notificar('No tienes permiso para editar otros usuarios', 'warning'); return; }
         document.getElementById('usuario-id').value = u.id;
         document.getElementById('usuario-nombre').value = u.nombre || '';
         document.getElementById('usuario-email').value = u.email || '';
         document.getElementById('usuario-rol').value = u.rol || 'vendedor';
-        document.getElementById('usuario-password').value = '';
-        document.getElementById('usuario-password').required = false;
-
+        document.getElementById('usuario-password').value = ''; document.getElementById('usuario-password').required = false;
         const puedeEditarRol = soyAdmin && !esMiPropioPerfil;
         document.getElementById('usuario-rol').disabled = !puedeEditarRol;
         document.getElementById('rol-aviso').style.display = puedeEditarRol ? 'none' : 'block';
-
         document.getElementById('modalUsuarioTitulo').innerText = esMiPropioPerfil ? 'Mi Perfil' : `Editar Usuario #${id}`;
         document.getElementById('btn-usuario-texto').innerText = 'Guardar Cambios';
         document.getElementById('usuario-password-label').innerText = 'Nueva Contraseña (opcional)';
-        document.getElementById('usuario-password-hint').style.display = 'block';
-        modalUsuario.show();
+        document.getElementById('usuario-password-hint').style.display = 'block'; modalUsuario.show();
     }
 
     function abrirMiPerfil(event) {
@@ -2657,15 +2875,11 @@
         if (!miId) { notificar('No se pudo identificar tu usuario', 'danger'); return; }
         const u = cacheUsuarios.find(x => String(x.id) === String(miId));
         if (!u) {
-            fetchAuth('/api/usuarios')
-                .then(r => r.ok ? r.json() : [])
-                .then(data => {
-                    cacheUsuarios = data;
-                    const mio = cacheUsuarios.find(x => String(x.id) === String(miId));
-                    if (mio) abrirModalEditarUsuario(parseInt(miId));
-                    else notificar('No se pudo cargar tu perfil', 'danger');
-                })
-                .catch(() => notificar('Error al cargar tu perfil', 'danger'));
+            fetchAuth('/api/usuarios').then(r => r.ok ? r.json() : []).then(data => {
+                cacheUsuarios = data;
+                const mio = cacheUsuarios.find(x => String(x.id) === String(miId));
+                if (mio) abrirModalEditarUsuario(parseInt(miId)); else notificar('No se pudo cargar tu perfil', 'danger');
+            }).catch(() => notificar('Error al cargar tu perfil', 'danger'));
             return;
         }
         abrirModalEditarUsuario(parseInt(miId));
@@ -2676,93 +2890,69 @@
         const esMiPropioPerfil = String(id) === String(getUsuarioId());
         const soyAdmin = usuarioActualRol === 'admin';
         const rolInput = document.getElementById('usuario-rol');
-
-        const body = {
-            nombre: document.getElementById('usuario-nombre').value.trim(),
-            email: document.getElementById('usuario-email').value.trim()
-        };
-
-        if (soyAdmin && !esMiPropioPerfil) {
-            body.rol = rolInput.value;
-        }
-
+        const body = { nombre: document.getElementById('usuario-nombre').value.trim(), email: document.getElementById('usuario-email').value.trim() };
+        if (soyAdmin && !esMiPropioPerfil) body.rol = rolInput.value;
         const password = document.getElementById('usuario-password').value;
         if (password) body.password = password;
-
         if (!body.nombre) { notificar('El nombre es obligatorio', 'warning'); return; }
         if (!body.email) { notificar('El email es obligatorio', 'warning'); return; }
         if (!id && !password) { notificar('La contraseña es obligatoria para nuevos usuarios', 'warning'); return; }
-
-        const url = id ? `/api/usuarios/${id}` : '/api/usuarios';
-        const metodo = id ? 'PUT' : 'POST';
-
-        fetchAuth(url, {
-            method: metodo,
-            body: JSON.stringify(body)
-        })
+        const url = id ? `/api/usuarios/${id}` : '/api/usuarios'; const metodo = id ? 'PUT' : 'POST';
+        fetchAuth(url, { method: metodo, body: JSON.stringify(body) })
         .then(async r => {
             const texto = await r.text();
             if (!r.ok) {
                 let mensaje = `Error ${r.status}`;
-                try {
-                    const json = JSON.parse(texto);
-                    mensaje = json.error || json.message || mensaje;
-                } catch(e) {
-                    mensaje = texto.substring(0, 120) || mensaje;
-                }
+                try { const json = JSON.parse(texto); mensaje = json.error || json.message || mensaje; } catch(e) { mensaje = texto.substring(0, 120) || mensaje; }
                 throw new Error(mensaje);
             }
             try { return JSON.parse(texto); } catch(e) { return {}; }
-        })
-        .then(() => {
+        }).then(() => {
             if (esMiPropioPerfil) {
-                localStorage.setItem('usuario', body.nombre);
-                localStorage.setItem('usuario_email', body.email);
+                localStorage.setItem('usuario', body.nombre); localStorage.setItem('usuario_email', body.email);
                 document.getElementById('nombre-usuario-top').innerText = body.nombre;
                 document.getElementById('user-name-sidebar').innerText = body.nombre;
                 document.getElementById('welcome-user').innerText = body.nombre;
                 document.getElementById('user-initials').innerText = body.nombre.charAt(0).toUpperCase();
             }
-            modalUsuario.hide();
-            cargarUsuarios();
+            modalUsuario.hide(); cargarUsuarios();
             notificar(id ? 'Usuario actualizado correctamente' : 'Usuario creado correctamente');
-        })
-        .catch(err => {
-            console.error('[guardarUsuario]', err);
-            notificar(`Error: ${err.message}`, 'danger');
-        });
+        }).catch(err => { console.error('[guardarUsuario]', err); notificar(`Error: ${err.message}`, 'danger'); });
     }
 
     function eliminarUsuario(id) {
         const esMiPerfil = String(id) === String(getUsuarioId());
-        if (esMiPerfil) {
-            notificar('No puedes eliminar tu propia cuenta', 'warning');
-            return;
-        }
-        if (usuarioActualRol !== 'admin') {
-            notificar('Solo un administrador puede eliminar usuarios', 'warning');
-            return;
-        }
+        if (esMiPerfil) { notificar('No puedes eliminar tu propia cuenta', 'warning'); return; }
+        if (usuarioActualRol !== 'admin') { notificar('Solo un administrador puede eliminar usuarios', 'warning'); return; }
         if (!confirm(`¿Eliminar usuario #${id}?`)) return;
-
         fetchAuth(`/api/usuarios/${id}`, { method: 'DELETE' })
-            .then(r => r.json())
-            .then(() => { cargarUsuarios(); notificar('Usuario eliminado'); })
-            .catch(() => notificar('Error al eliminar', 'danger'));
+        .then(r => r.json()).then(() => { cargarUsuarios(); notificar('Usuario eliminado'); })
+        .catch(() => notificar('Error al eliminar', 'danger'));
     }
 
-    // ========== AUDITORÍA ==========
-    function cargarAuditoria() {
-        fetchAuth('/api/auditoria')
+    // AUDITORÍA
+    function cargarAuditoria(mostrarAviso = false) {
+        const btn = document.querySelector('#view-auditoria button[onclick*="cargarAuditoria"]');
+        const icono = btn?.querySelector('i');
+        if (btn) btn.disabled = true;
+        if (icono) icono.classList.add('fa-spin');
+
+        fetchAuth('/api/auditoria', { cache: 'no-store' })
             .then(r => r.ok ? r.json() : [])
             .then(data => {
                 cacheAuditoria = Array.isArray(data) ? data : [];
                 renderizarTablaAuditoria(cacheAuditoria);
                 renderizarNotificaciones();
+                if (mostrarAviso) notificar('Auditoría actualizada', 'success');
             })
             .catch(() => {
                 cacheAuditoria = [];
                 renderizarTablaAuditoria([]);
+                if (mostrarAviso) notificar('No se pudo actualizar la auditoría', 'danger');
+            })
+            .finally(() => {
+                if (btn) btn.disabled = false;
+                if (icono) icono.classList.remove('fa-spin');
             });
     }
 
@@ -2771,8 +2961,7 @@
         if (!tbody) return;
         if (!lista || lista.length === 0) {
             tbody.innerHTML = `<tr class="empty-row"><td colspan="7">No hay registros de auditoría.</td></tr>`;
-            renderizarPaginacion('auditoria', 0, 1, 0);
-            return;
+            renderizarPaginacion('auditoria', 0, 1, 0); return;
         }
         const { paginado, total, totalPages, inicio } = ordenarYpaginar(lista, 'auditoria');
         tbody.innerHTML = paginado.map(a => {
@@ -2787,9 +2976,7 @@
                     <td class="fw-semibold">${a.usuario || 'Sistema'}</td>
                     <td class="small text-muted">${fecha}</td>
                     <td class="text-end">
-                        <button class="btn-icon edit" onclick="verDetalleAuditoria(${a.id})" title="Ver detalles">
-                            <i class="fa-solid fa-eye"></i>
-                        </button>
+                        <button class="btn-icon edit" onclick="verDetalleAuditoria(${a.id})" title="Ver detalles"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>`;
         }).join('');
@@ -2802,35 +2989,20 @@
         let anteriores = null, nuevos = null;
         try { if (a.datos_anteriores) anteriores = JSON.parse(a.datos_anteriores); } catch(e) { anteriores = a.datos_anteriores; }
         try { if (a.datos_nuevos) nuevos = JSON.parse(a.datos_nuevos); } catch(e) { nuevos = a.datos_nuevos; }
-
         let cambiosHtml = '';
         if (a.accion === 'crear') {
-            cambiosHtml = `<div class="p-3 bg-light rounded small border">
-                <strong><i class="fa-solid fa-plus-circle me-1"></i> Se creó el registro</strong><br>
-                ${nuevos ? Object.entries(nuevos).map(([k,v]) => `<div class="mt-1">• <b>${k}</b>: ${v}</div>`).join('') : 'Sin detalles'}
-            </div>`;
+            cambiosHtml = `<div class="p-3 bg-light rounded small border"><strong><i class="fa-solid fa-plus-circle me-1"></i> Se creó el registro</strong><br>${nuevos ? Object.entries(nuevos).map(([k,v]) => `<div class="mt-1">• <b>${k}</b>: ${v}</div>`).join('') : 'Sin detalles'}</div>`;
         } else if (a.accion === 'eliminar') {
-            cambiosHtml = `<div class="p-3 bg-light rounded small border">
-                <strong><i class="fa-solid fa-trash me-1"></i> Se eliminó el registro</strong>
-            </div>`;
+            cambiosHtml = `<div class="p-3 bg-light rounded small border"><strong><i class="fa-solid fa-trash me-1"></i> Se eliminó el registro</strong></div>`;
         } else if (a.accion === 'actualizar') {
-            if (!nuevos || Object.keys(nuevos).length === 0) {
-                cambiosHtml = `<div class="p-3 bg-light rounded small">No se detectaron cambios</div>`;
-            } else {
+            if (!nuevos || Object.keys(nuevos).length === 0) cambiosHtml = `<div class="p-3 bg-light rounded small">No se detectaron cambios</div>`;
+            else {
                 cambiosHtml = Object.keys(nuevos).map(campo => {
                     const valorAnterior = anteriores && anteriores[campo] !== undefined ? anteriores[campo] : '—';
-                    return `
-                        <div class="d-flex align-items-center gap-2 mb-2 p-3 bg-light rounded">
-                            <span class="badge bg-primary">${campo}</span>
-                            <span class="text-muted small">${valorAnterior}</span>
-                            <i class="fa-solid fa-arrow-right text-muted"></i>
-                            <strong>${nuevos[campo]}</strong>
-                        </div>
-                    `;
+                    return `<div class="d-flex align-items-center gap-2 mb-2 p-3 bg-light rounded"><span class="badge bg-primary">${campo}</span><span class="text-muted small">${valorAnterior}</span><i class="fa-solid fa-arrow-right text-muted"></i><strong>${nuevos[campo]}</strong></div>`;
                 }).join('');
             }
         }
-
         document.getElementById('cot-modal-titulo').innerText = `Auditoría #${a.id}`;
         document.getElementById('cot-modal-body').innerHTML = `
             <div class="row g-3 mb-3">
@@ -2845,21 +3017,17 @@
                 </div>
             </div>
             <hr>
-            <div class="mb-3">
-                <label class="fw-semibold small d-block mb-2">Cambios realizados:</label>
-                ${cambiosHtml}
-            </div>
+            <div class="mb-3"><label class="fw-semibold small d-block mb-2">Cambios realizados:</label>${cambiosHtml}</div>
         `;
         modalCotizacion.show();
     }
 
-    // ========== DASHBOARD ==========
+    // DASHBOARD
     function actualizarDashboardStats() {
         document.getElementById('dash-tot-cot').innerText = cacheCotizaciones.length;
         document.getElementById('dash-pend-cot').innerText = cacheCotizaciones.filter(c => (c.estatus||c.estado)==='pendiente').length;
         document.getElementById('dash-act-serv').innerText = cacheServicios.filter(s => s.estado===1||s.estado===true).length;
         document.getElementById('dash-tot-user').innerText = cacheUsuarios.length;
-
         const tbody = document.getElementById('dash-cot-preview');
         if (!tbody) return;
         tbody.innerHTML = cacheCotizaciones.slice(0,5).map(c => {
@@ -2874,7 +3042,6 @@
                 <td class="text-end"><button class="btn-icon edit" onclick="verDetalleCotizacion(${c.id})"><i class="fa-solid fa-eye"></i></button></td>
             </tr>`;
         }).join('');
-
         renderizarNotificaciones();
     }
 
@@ -2889,99 +3056,49 @@
 
     function notificar(msg, tipo='success') {
         const el = document.getElementById('toast-notif');
-        const iconMap = {
-            'success': 'fa-circle-check',
-            'danger': 'fa-circle-xmark',
-            'warning': 'fa-triangle-exclamation',
-            'info': 'fa-circle-info'
-        };
+        const iconMap = { 'success': 'fa-circle-check', 'danger': 'fa-circle-xmark', 'warning': 'fa-triangle-exclamation', 'info': 'fa-circle-info' };
         el.className = `toast align-items-center text-white bg-${tipo}`;
-        el.querySelector('.toast-body').innerHTML = `
-            <i class="fa-solid ${iconMap[tipo] || 'fa-circle-check'} fs-5"></i>
-            <span>${msg}</span>
-        `;
+        el.querySelector('.toast-body').innerHTML = `<i class="fa-solid ${iconMap[tipo] || 'fa-circle-check'} fs-5"></i><span>${msg}</span>`;
         toastBS.show();
     }
 
-    // ========== NOTIFICACIONES ==========
+    // NOTIFICACIONES
     const NOTIF_STORAGE_KEY = 'notif_leidas';
     let cacheNotificaciones = [];
 
-    function getNotifLeidas() {
-        try { return JSON.parse(localStorage.getItem(NOTIF_STORAGE_KEY)) || []; }
-        catch(e) { return []; }
-    }
-
-    function guardarNotifLeidas(ids) {
-        localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(ids));
-    }
+    function getNotifLeidas() { try { return JSON.parse(localStorage.getItem(NOTIF_STORAGE_KEY)) || []; } catch(e) { return []; } }
+    function guardarNotifLeidas(ids) { localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(ids)); }
 
     function generarNotificaciones() {
         const notifs = [];
         const ahora = Date.now();
         const DIA = 24 * 60 * 60 * 1000;
-
         cacheCotizaciones.forEach(c => {
             const est = c.estatus || c.estado || 'pendiente';
             const fecha = c.fecha_registro ? new Date(c.fecha_registro).getTime() : 0;
             const reciente = (ahora - fecha) < 7 * DIA;
-
             if (est === 'pendiente' && reciente) {
-                notifs.push({
-                    id: `cot-pend-${c.id}`, tipo: 'cot', icono: 'fa-file-invoice-dollar',
-                    titulo: 'Nueva cotización recibida',
-                    desc: `#${c.id} · ${c.nombre_cliente} — ${c.tipo_servicio || 'Servicio'}`,
-                    fecha: fecha || ahora,
-                    accion: () => verDetalleCotizacion(c.id)
-                });
+                notifs.push({ id: `cot-pend-${c.id}`, tipo: 'cot', icono: 'fa-file-invoice-dollar', titulo: 'Nueva cotización recibida', desc: `#${c.id} · ${c.nombre_cliente} — ${c.tipo_servicio || 'Servicio'}`, fecha: fecha || ahora, accion: () => verDetalleCotizacion(c.id) });
             } else if (est === 'contactado') {
-                notifs.push({
-                    id: `cot-cont-${c.id}`, tipo: 'cot', icono: 'fa-headset',
-                    titulo: 'Cotización en seguimiento',
-                    desc: `#${c.id} · ${c.nombre_cliente} está marcada como "contactado"`,
-                    fecha: fecha || ahora,
-                    accion: () => verDetalleCotizacion(c.id)
-                });
+                notifs.push({ id: `cot-cont-${c.id}`, tipo: 'cot', icono: 'fa-headset', titulo: 'Cotización en seguimiento', desc: `#${c.id} · ${c.nombre_cliente} está marcada como "contactado"`, fecha: fecha || ahora, accion: () => verDetalleCotizacion(c.id) });
             }
         });
-
         cacheProductos.forEach(p => {
             const stock = parseInt(p.stock) || 0;
             if (stock === 0) {
-                notifs.push({
-                    id: `stock-agotado-${p.id}`, tipo: 'stock', icono: 'fa-box-open',
-                    titulo: 'Producto agotado',
-                    desc: `${p.nombre_producto} se quedó sin existencias (0 disponibles)`,
-                    fecha: ahora,
-                    accion: () => navegarA('productos', document.querySelectorAll('#sidebar-menu a')[4])
-                });
+                notifs.push({ id: `stock-agotado-${p.id}`, tipo: 'stock', icono: 'fa-box-open', titulo: 'Producto agotado', desc: `${p.nombre_producto} se quedó sin existencias (0 disponibles)`, fecha: ahora, accion: () => navegarA('productos', document.querySelectorAll('#sidebar-menu a')[4]) });
             }
         });
-
         cacheAuditoria.slice(0, 20).forEach(a => {
             const fecha = a.fecha ? new Date(a.fecha).getTime() : 0;
             if ((ahora - fecha) < 3 * DIA && a.accion === 'eliminar') {
-                notifs.push({
-                    id: `audit-${a.id}`, tipo: 'audit', icono: 'fa-trash-can',
-                    titulo: 'Registro eliminado',
-                    desc: `${a.usuario || 'Sistema'} eliminó un registro de "${a.tabla}" (#${a.registro_id})`,
-                    fecha,
-                    accion: () => verDetalleAuditoria(a.id)
-                });
+                notifs.push({ id: `audit-${a.id}`, tipo: 'audit', icono: 'fa-trash-can', titulo: 'Registro eliminado', desc: `${a.usuario || 'Sistema'} eliminó un registro de "${a.tabla}" (#${a.registro_id})`, fecha, accion: () => verDetalleAuditoria(a.id) });
             }
         });
-
         const inactivos = cacheServicios.filter(s => !(s.estado === 1 || s.estado === true));
         if (inactivos.length > 0) {
-            notifs.push({
-                id: `serv-inactivos-${inactivos.length}`, tipo: 'serv', icono: 'fa-layer-group',
-                titulo: 'Servicios desactivados',
-                desc: `Tienes ${inactivos.length} servicio${inactivos.length === 1 ? '' : 's'} desactivado${inactivos.length === 1 ? '' : 's'} en el catálogo`,
-                fecha: ahora,
-                accion: () => navegarA('catalogo', document.querySelectorAll('#sidebar-menu a')[2])
-            });
+            notifs.push({ id: `serv-inactivos-${inactivos.length}`, tipo: 'serv', icono: 'fa-layer-group', titulo: 'Servicios desactivados', desc: `Tienes ${inactivos.length} servicio${inactivos.length === 1 ? '' : 's'} desactivado${inactivos.length === 1 ? '' : 's'} en el catálogo`, fecha: ahora, accion: () => navegarA('catalogo', document.querySelectorAll('#sidebar-menu a')[2]) });
         }
-
         notifs.sort((a, b) => b.fecha - a.fecha);
         return notifs;
     }
@@ -2993,35 +3110,23 @@
         const dot = document.getElementById('notif-dot');
         const count = document.getElementById('notif-count');
         if (!lista) return;
-
         const noLeidas = cacheNotificaciones.filter(n => !leidas.includes(n.id));
-
         if (noLeidas.length > 0) {
             count.textContent = noLeidas.length > 99 ? '99+' : noLeidas.length;
-            count.classList.remove('d-none');
-            dot.classList.remove('d-none');
+            count.classList.remove('d-none'); dot.classList.remove('d-none');
         } else {
-            count.classList.add('d-none');
-            dot.classList.add('d-none');
+            count.classList.add('d-none'); dot.classList.add('d-none');
         }
-
         if (cacheNotificaciones.length === 0) {
-            lista.innerHTML = `
-                <div class="notif-empty">
-                    <i class="fa-regular fa-bell-slash"></i>
-                    <p>Sin notificaciones</p>
-                </div>`;
+            lista.innerHTML = `<div class="notif-empty"><i class="fa-regular fa-bell-slash"></i><p>Sin notificaciones</p></div>`;
             return;
         }
-
         lista.innerHTML = cacheNotificaciones.slice(0, 15).map(n => {
             const leida = leidas.includes(n.id);
             const tiempo = tiempoRelativo(n.fecha);
             return `
                 <div class="notif-item ${leida ? '' : 'unread'}" onclick="abrirNotificacion('${n.id}')">
-                    <div class="notif-icon ${n.tipo}">
-                        <i class="fa-solid ${n.icono}"></i>
-                    </div>
+                    <div class="notif-icon ${n.tipo}"><i class="fa-solid ${n.icono}"></i></div>
                     <div class="notif-body">
                         <div class="notif-title">${n.titulo}</div>
                         <div class="notif-desc">${n.desc}</div>
@@ -3048,8 +3153,7 @@
         if (event) event.stopPropagation();
         const leidas = getNotifLeidas();
         cacheNotificaciones.forEach(n => { if (!leidas.includes(n.id)) leidas.push(n.id); });
-        guardarNotifLeidas(leidas);
-        renderizarNotificaciones();
+        guardarNotifLeidas(leidas); renderizarNotificaciones();
         notificar('Todas las notificaciones marcadas como leídas');
     }
 

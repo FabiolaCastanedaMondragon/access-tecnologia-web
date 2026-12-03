@@ -67,6 +67,29 @@ db.connect(err => {
     }
 });
 
+// Tabla para registrar el historial de atención del CRM.
+// Se crea automáticamente sin modificar ni borrar las tablas existentes.
+db.query(`
+    CREATE TABLE IF NOT EXISTS crm_seguimientos (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        cliente_clave VARCHAR(255) NOT NULL,
+        cotizacion_id INT NULL,
+        nombre_cliente VARCHAR(180) NOT NULL,
+        email_cliente VARCHAR(180) NULL,
+        telefono VARCHAR(40) NULL,
+        estado ENUM('pendiente','contactado','interesado','aceptado','rechazado') NOT NULL DEFAULT 'pendiente',
+        nota TEXT NOT NULL,
+        fecha_proximo_contacto DATE NULL,
+        creado_por VARCHAR(120) NOT NULL,
+        creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_crm_cliente (cliente_clave),
+        INDEX idx_crm_fecha (fecha_proximo_contacto)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+`, (err) => {
+    if (err) console.error('❌ No se pudo preparar la tabla crm_seguimientos:', err.message);
+    else console.log('✅ Tabla CRM lista');
+});
+
 // ============================================================
 // === MULTER ===
 // ============================================================
@@ -477,22 +500,104 @@ app.get('/api/cotizaciones', verificarToken, (req, res) => {
     });
 });
 
+// ============================================================
+// === RUTA MODIFICADA PARA ASIGNAR TÉCNICOS ===
+// ============================================================
 app.put('/api/cotizaciones/:id', verificarToken, (req, res) => {
-    const { estatus } = req.body;
+    const { estatus, id_usuario } = req.body;
     const usuarioReal = req.usuario.nombre;
-    const idUsuarioReal = req.usuario.id;
+
+    if (estatus === undefined && id_usuario === undefined) {
+        return res.status(400).json({ error: 'No se recibieron cambios para guardar.' });
+    }
 
     db.query('SELECT * FROM cotizaciones WHERE id = ?', [req.params.id], (err, results) => {
         if (err) return res.status(500).json(err);
         if (results.length === 0) return res.status(404).json({ error: 'No encontrada' });
-        const anterior = results[0];
-        const diff = obtenerDiferencias({ estatus: anterior.estatus || anterior.estado }, { estatus });
 
-        db.query('UPDATE cotizaciones SET estatus = ?, id_usuario = ? WHERE id = ?', [estatus, idUsuarioReal, req.params.id], (err2) => {
-            if (err2) return res.status(500).json(err2);
-            registrarAuditoria('cotizaciones', req.params.id, 'actualizar', usuarioReal, diff.anteriores, diff.nuevos);
-            res.json({ success: true });
+        const anterior = results[0];
+        const nuevoEstatus = estatus !== undefined ? estatus : (anterior.estatus || anterior.estado);
+        const nuevoUsuario = id_usuario !== undefined ? (id_usuario || null) : anterior.id_usuario;
+
+        const diff = obtenerDiferencias(
+            { estatus: anterior.estatus || anterior.estado, id_usuario: anterior.id_usuario },
+            { estatus: nuevoEstatus, id_usuario: nuevoUsuario }
+        );
+
+        db.query(
+            'UPDATE cotizaciones SET estatus = ?, id_usuario = ? WHERE id = ?',
+            [nuevoEstatus, nuevoUsuario, req.params.id],
+            (err2) => {
+                if (err2) return res.status(500).json(err2);
+                registrarAuditoria('cotizaciones', req.params.id, 'actualizar', usuarioReal, diff.anteriores, diff.nuevos);
+                res.json({ success: true });
+            }
+        );
+    });
+});
+
+// ============================================================
+// === CRM: SEGUIMIENTO E HISTORIAL DE CLIENTES ===
+// ============================================================
+app.get('/api/crm/seguimientos', verificarToken, adminOVendedor, (req, res) => {
+    db.query(
+        'SELECT * FROM crm_seguimientos ORDER BY creado_en DESC, id DESC',
+        (err, results) => {
+            if (err) {
+                console.error('Error al consultar seguimientos CRM:', err);
+                return res.status(500).json({ error: 'No se pudieron consultar los seguimientos.' });
+            }
+            res.json(results);
+        }
+    );
+});
+
+app.post('/api/crm/seguimientos', verificarToken, adminOVendedor, (req, res) => {
+    const {
+        cliente_clave, cotizacion_id, nombre_cliente, email_cliente,
+        telefono, estado, nota, fecha_proximo_contacto
+    } = req.body;
+
+    const estadosPermitidos = ['pendiente', 'contactado', 'interesado', 'aceptado', 'rechazado'];
+    if (!cliente_clave || !nombre_cliente || !nota || !estado) {
+        return res.status(400).json({ error: 'Cliente, estado y nota son obligatorios.' });
+    }
+    if (!estadosPermitidos.includes(estado)) {
+        return res.status(400).json({ error: 'El estado de seguimiento no es válido.' });
+    }
+    if (String(nota).trim().length > 2000) {
+        return res.status(400).json({ error: 'La nota no puede superar 2000 caracteres.' });
+    }
+    if (cotizacion_id && !/^\d+$/.test(String(cotizacion_id))) {
+        return res.status(400).json({ error: 'La cotización indicada no es válida.' });
+    }
+
+    const query = `
+        INSERT INTO crm_seguimientos
+        (cliente_clave, cotizacion_id, nombre_cliente, email_cliente, telefono, estado, nota, fecha_proximo_contacto, creado_por)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+    const params = [
+        String(cliente_clave).slice(0, 255),
+        cotizacion_id || null,
+        String(nombre_cliente).trim().slice(0, 180),
+        email_cliente ? String(email_cliente).trim().slice(0, 180) : null,
+        telefono ? String(telefono).trim().slice(0, 40) : null,
+        estado,
+        String(nota).trim(),
+        fecha_proximo_contacto || null,
+        req.usuario.nombre || 'Usuario'
+    ];
+
+    db.query(query, params, (err, result) => {
+        if (err) {
+            console.error('Error al guardar seguimiento CRM:', err);
+            return res.status(500).json({ error: 'No se pudo guardar el seguimiento.' });
+        }
+        registrarAuditoria('crm_seguimientos', result.insertId, 'crear', req.usuario.nombre, null, {
+            cliente: params[2], estado, fecha_proximo_contacto: params[7]
         });
+        res.status(201).json({ success: true, id: result.insertId });
     });
 });
 
@@ -785,30 +890,50 @@ app.get('/api/auditoria', verificarToken, soloAdmin, (req, res) => {
 });
 
 app.get('/api/configuracion', (req, res) => {
-    db.query('SELECT * FROM configuracion LIMIT 1', (err, results) => {
-        if (err) return res.status(500).json(err);
-        res.json(results[0] || {});
+    db.query('SELECT clave, valor FROM configuracion', (err, results) => {
+        if (err) {
+            console.error('❌ Error al leer configuración:', err);
+            return res.status(500).json({ error: 'No se pudo cargar la configuración' });
+        }
+
+        const config = {};
+        for (const fila of results) {
+            config[fila.clave] = fila.valor;
+        }
+        res.json(config);
     });
 });
 
 app.post('/api/configuracion', verificarToken, soloAdmin, (req, res) => {
     const datos = req.body;
-    db.query('SELECT id FROM configuracion LIMIT 1', (err, results) => {
-        if (err) return res.status(500).json(err);
-        if (results.length === 0) {
-            db.query('INSERT INTO configuracion SET ?', [datos], (err2) => {
-                if (err2) return res.status(500).json(err2);
-                registrarAuditoria('configuracion', 1, 'crear', req.usuario.nombre, null, datos);
-                res.json({ success: true });
-            });
-        } else {
-            const idConfig = results[0].id;
-            db.query('UPDATE configuracion SET ? WHERE id = ?', [datos, idConfig], (err2) => {
-                if (err2) return res.status(500).json(err2);
-                registrarAuditoria('configuracion', idConfig, 'actualizar', req.usuario.nombre, null, datos);
-                res.json({ success: true });
-            });
+    if (!datos || typeof datos !== 'object' || Array.isArray(datos)) {
+        return res.status(400).json({ error: 'Datos de configuración inválidos' });
+    }
+
+    const entradas = Object.entries(datos).filter(([, valor]) => valor !== undefined);
+    if (entradas.length === 0) {
+        return res.status(400).json({ error: 'No hay campos para actualizar' });
+    }
+
+    const placeholders = entradas.map(() => '(?, ?)').join(', ');
+    const params = entradas.flatMap(([clave, valor]) => [
+        String(clave).slice(0, 100),
+        valor === null ? null : String(valor)
+    ]);
+
+    const sql = `
+        INSERT INTO configuracion (clave, valor)
+        VALUES ${placeholders}
+        ON DUPLICATE KEY UPDATE valor = VALUES(valor)
+    `;
+
+    db.query(sql, params, (err) => {
+        if (err) {
+            console.error('❌ Error al guardar configuración:', err);
+            return res.status(500).json({ error: 'No se pudo guardar la configuración' });
         }
+        registrarAuditoria('configuracion', 1, 'actualizar', req.usuario.nombre, null, datos);
+        res.json({ success: true });
     });
 });
 
