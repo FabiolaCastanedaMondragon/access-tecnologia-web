@@ -1,4 +1,3 @@
-
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
@@ -47,6 +46,9 @@ function obtenerAsignacionEquilibrada(callback) {
 // ==========================================
 
 router.post('/guardar_cotizacion', async (req, res) => {
+    // 👇 LOG PARA SABER QUE LA PETICIÓN LLEGÓ 👇
+    console.log('🚨 [Nueva Cotización] Petición recibida desde el sitio web');
+
     const {
         nombre_cliente,
         telefono,
@@ -60,11 +62,7 @@ router.post('/guardar_cotizacion', async (req, res) => {
 
     obtenerAsignacionEquilibrada((errorAsignacion, idUsuarioAsignado) => {
         if (errorAsignacion) {
-            console.error(
-                'Error al seleccionar responsable:',
-                errorAsignacion
-            );
-
+            console.error('Error al seleccionar responsable:', errorAsignacion);
             return res.status(500).json({
                 status: 'error',
                 error: 'No fue posible asignar un responsable.'
@@ -100,11 +98,12 @@ router.post('/guardar_cotizacion', async (req, res) => {
         ], async (err, result) => {
 
             if (err) {
-                console.error('Error al guardar cotización:', err);
+                console.error('❌ Error al guardar cotización en BD:', err);
                 return res.status(500).json({ status: 'error' });
             }
 
             const idCotizacion = result.insertId;
+            console.log(`✅ [Base de Datos] Cotización #${idCotizacion} guardada exitosamente.`);
 
             registrarAuditoria(
                 'cotizaciones',
@@ -120,11 +119,18 @@ router.post('/guardar_cotizacion', async (req, res) => {
                 }
             );
 
-            // Notificación de WhatsApp
+            // ==========================================
+            // NOTIFICACIÓN DE WHATSAPP (CON DIAGNÓSTICO)
+            // ==========================================
             try {
                 const tokenMeta = process.env.WHATSAPP_TOKEN;
                 const phoneNumberId = process.env.WHATSAPP_PHONE_ID;
                 const destino = process.env.OPERATIVE_TEAM_PHONE;
+
+                console.log('\n🔍 [WhatsApp] Iniciando envío de notificación...');
+                console.log('   Token:', tokenMeta ? '✅ Configurado' : '❌ FALTA');
+                console.log('   Phone ID:', phoneNumberId ? '✅ Configurado' : '❌ FALTA');
+                console.log('   Teléfono Destino:', destino ? '✅ Configurado' : '❌ FALTA');
 
                 if (tokenMeta && phoneNumberId && destino) {
 
@@ -135,7 +141,7 @@ router.post('/guardar_cotizacion', async (req, res) => {
                     const url =
                         `https://graph.facebook.com/v25.0/${phoneNumberId}/messages`;
 
-                    await fetch(url, {
+                    const respuestaMeta = await fetch(url, {
                         method: 'POST',
                         headers: {
                             'Authorization': `Bearer ${tokenMeta}`,
@@ -163,13 +169,23 @@ router.post('/guardar_cotizacion', async (req, res) => {
                             }
                         })
                     });
+
+                    const datosRespuesta = await respuestaMeta.json();
+
+                    if (!respuestaMeta.ok) {
+                        console.error('❌ [WhatsApp] Meta RECHAZÓ el mensaje. Código:', respuestaMeta.status);
+                        console.error('   Detalle del error:', JSON.stringify(datosRespuesta, null, 2));
+                    } else {
+                        console.log('✅ [WhatsApp] Mensaje enviado correctamente a Meta.');
+                        console.log('   ID del mensaje:', datosRespuesta.messages?.[0]?.id);
+                    }
+
+                } else {
+                    console.warn('⚠️ [WhatsApp] No se envió el mensaje porque faltan variables en el entorno de Railway.');
                 }
 
             } catch (errorWhatsApp) {
-                console.error(
-                    'Error de WhatsApp:',
-                    errorWhatsApp.message
-                );
+                console.error('❌ [WhatsApp] Error de red o de código:', errorWhatsApp.message);
             }
 
             return res.json({
@@ -180,7 +196,6 @@ router.post('/guardar_cotizacion', async (req, res) => {
         });
     });
 });
-console.log('🚨 Petición de cotización recibida en el servidor');
 
 // ==========================================
 // RASTREAR COTIZACIÓN
