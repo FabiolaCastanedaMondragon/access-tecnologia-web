@@ -180,6 +180,7 @@ router.post('/guardar_cotizacion', async (req, res) => {
         });
     });
 });
+console.log('🚨 Petición de cotización recibida en el servidor');
 
 // ==========================================
 // RASTREAR COTIZACIÓN
