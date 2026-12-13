@@ -34,6 +34,20 @@ db.query(`
         INDEX idx_crm_cliente (cliente_clave), INDEX idx_crm_fecha (fecha_proximo_contacto)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 `, (err) => { if (!err) console.log('✅ Tabla CRM lista'); });
+// Crear tabla de Reseñas automáticamente al iniciar
+db.query(`
+    CREATE TABLE IF NOT EXISTS resenas (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(100) NOT NULL,
+        comentario TEXT NOT NULL,
+        estrellas INT NOT NULL,
+        estado ENUM('pendiente', 'aprobada', 'rechazada') DEFAULT 'pendiente',
+        fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+`, (err) => {
+    if (err) console.error('❌ No se pudo preparar la tabla resenas:', err.message);
+    else console.log('✅ Tabla de Reseñas lista');
+});
 
 // ============================================================
 // === RUTAS DE LA API ===
