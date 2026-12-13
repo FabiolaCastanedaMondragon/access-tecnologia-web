@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Detalle del Servicio — Access Tecnología</title>
-<link rel="icon" type="image/jpeg" href="img/logo.jpeg">
+<title>Catálogo de Productos — Access Tecnología</title>
+<link rel="icon" type="image/jpeg" href="/img/logo.jpeg">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -65,7 +65,6 @@
   --sh-lg:0 10px 22px -8px rgba(9,14,26,.10),0 30px 60px -18px rgba(9,14,26,.16);
   --sh-xl:0 18px 40px -12px rgba(9,14,26,.14),0 56px 110px -32px rgba(9,14,26,.26);
   --sh-brand:0 6px 16px -6px rgba(107,13,37,.35),0 22px 48px -14px rgba(107,13,37,.32);
-  --sh-brand-lg:0 14px 34px -10px rgba(107,13,37,.45),0 40px 80px -20px rgba(107,13,37,.38);
 
   --glass-strong:rgba(255,255,255,.88);
 
@@ -78,11 +77,7 @@
   --brand-700:#f43f5e;
   --brand-600:#fb7185;
   --brand-tint:rgba(244,63,94,.12);
-  --brand-tint-2:rgba(244,63,94,.06);
-
-  --blue-600:#38bdf8;
-  --blue-500:#7dd3fc;
-
+  
   --bg:#04060d;
   --surface:#0b1120;
   --text:#f6f8fc;
@@ -110,8 +105,6 @@ body{
   font-size:15.5px;
   overflow-x:hidden;
   transition:background .45s var(--e-smooth),color .45s var(--e-smooth);
-  min-height:100vh;
-  display:flex;flex-direction:column;
 }
 
 h1,h2,h3,h4,h5{
@@ -225,7 +218,7 @@ body::after{
 .top .sep{width:1px;height:12px;background:rgba(148,163,184,.18)}
 
 /* ============================================================
-   NAV (SIMPLIFICADO)
+   NAV (SIMPLIFICADO: LOGO + BOTÓN VOLVER)
    ============================================================ */
 .nav{
   position:sticky;top:0;z-index:1000;
@@ -253,6 +246,7 @@ body::after{
 .logo:hover .logo-img{transform:scale(1.05) rotate(-2deg)}
 [data-theme="dark"] .logo-img{filter:drop-shadow(0 4px 14px rgba(244,63,94,.3)) brightness(1.06)}
 
+/* Botón Volver al Inicio */
 .btn-back-home {
   display: inline-flex;
   align-items: center;
@@ -275,8 +269,12 @@ body::after{
   transform: translateY(-2px);
   box-shadow: var(--sh-md);
 }
-.btn-back-home i { transition: transform .3s ease; }
-.btn-back-home:hover i { transform: translateX(-4px); }
+.btn-back-home i {
+  transition: transform .3s ease;
+}
+.btn-back-home:hover i {
+  transform: translateX(-4px);
+}
 
 .theme-toggle{
   width:40px;height:40px;border-radius:var(--r-sm);
@@ -293,9 +291,9 @@ body::after{
 }
 
 /* ============================================================
-   HERO
+   HERO CATÁLOGO
    ============================================================ */
-.hero-serv{
+.hero{
   position:relative;z-index:1;
   padding:104px 0 120px;
   overflow:hidden;
@@ -304,7 +302,7 @@ body::after{
 }
 .hero-bg{
   position:absolute;inset:0;z-index:-3;
-  background:url('../img/cableado.jpg') center/cover no-repeat;
+  background:url('/img/cableado.jpg') center/cover no-repeat;
   transform:scale(1.05);
   opacity:.42;
   filter:saturate(.85);
@@ -332,7 +330,7 @@ body::after{
   0%,100%{transform:translate(0,0) scale(1)}
   50%{transform:translate(3%,4%) scale(1.12)}
 }
-.hero-serv::after{
+.hero::after{
   content:'';position:absolute;left:0;right:0;bottom:0;height:120px;z-index:0;
   background:linear-gradient(to top,var(--bg),transparent);
   pointer-events:none;
@@ -345,6 +343,7 @@ body::after{
   padding:48px 42px;
   border-radius:var(--r-2xl);
   isolation:isolate;
+  text-align:center;
 
   background:
     radial-gradient(140% 120% at 0% 0%,rgba(255,255,255,.16),transparent 55%),
@@ -395,7 +394,7 @@ body::after{
   100%{box-shadow:0 0 0 0 rgba(251,113,133,0)}
 }
 
-.hero-serv h1{
+.hero h1{
   font-size:clamp(2.1rem,4.4vw,3.35rem);
   line-height:1.06;
   letter-spacing:-.04em;
@@ -404,27 +403,33 @@ body::after{
   margin-bottom:20px;
   text-wrap:balance;
 }
-.hero-serv .lead{
+.hero h1 .serif{
+  background:linear-gradient(105deg,#fda4af,#fb7185 40%,#93c5fd);
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;
+  padding-right:.06em;
+}
+.hero-lead{
   font-size:1.02rem;
   line-height:1.7;
   color:#c1cbdb;
   margin-bottom:0;
   font-weight:400;
-  max-width:720px;
+  max-width:620px;
+  margin-left:auto;margin-right:auto;
 }
 
 @keyframes fadeUp{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:translateY(0)}}
 
 /* ============================================================
-   DETALLE (Tarjeta principal de vidrio)
+   PRODUCTOS (Tarjetas de vidrio vino/azul)
    ============================================================ */
-#detalle-section{
+#productos-section{
   position:relative;
-  padding:0 0 100px;
-  z-index:5;
-  margin-top:-60px;
+  padding:80px 0 120px;
+  z-index:1;
 }
-#detalle-section::before{
+#productos-section::before{
   content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:
     radial-gradient(640px 440px at 6% 10%,  rgba(163,24,60,.20),  transparent 62%),
@@ -433,196 +438,296 @@ body::after{
     radial-gradient(500px 380px at 30% 60%, rgba(37,99,235,.10),  transparent 62%);
 }
 
-.card-detalle {
+.catalog-card{
   position:relative;overflow:hidden;
-  border-radius:24px;
-  padding:48px;
+  height:100%;
+  display:flex;flex-direction:column;
+  padding:24px 26px 26px;
+  border-radius:18px;
+
   background:
-    radial-gradient(120% 100% at 0% 0%,   rgba(163,24,60,.12), transparent 58%),
-    radial-gradient(120% 100% at 100% 100%,rgba(163,24,60,.04), transparent 58%),
-    linear-gradient(155deg, rgba(255,255,255,.48), rgba(255,255,255,.20));
+    radial-gradient(120% 100% at 0% 0%,   rgba(163,24,60,.16), transparent 58%),
+    radial-gradient(120% 100% at 100% 100%,rgba(163,24,60,.06), transparent 58%),
+    linear-gradient(155deg, rgba(255,255,255,.38), rgba(255,255,255,.14));
   backdrop-filter:blur(22px) saturate(180%);
   -webkit-backdrop-filter:blur(22px) saturate(180%);
   border:1px solid rgba(163,24,60,.22);
   box-shadow:
-    0 4px 12px -4px rgba(9,14,26,.04),
-    0 24px 56px -14px rgba(163,24,60,.16),
-    inset 0 1px 0 rgba(255,255,255,.70);
-  transition:transform .45s var(--e-out),box-shadow .45s;
+    0 1px 3px rgba(9,14,26,.04),
+    0 12px 34px -14px rgba(163,24,60,.16),
+    inset 0 1px 0 rgba(255,255,255,.55),
+    inset 0 -1px 0 rgba(255,255,255,.10);
+  transition:transform .45s var(--e-out),box-shadow .45s,border-color .35s,background .35s;
 }
-.card-detalle::before{
+
+.catalog-card::before{
   content:'';position:absolute;
   left:0;top:24px;bottom:24px;width:4px;
   border-radius:0 4px 4px 0;
   background:linear-gradient(180deg,#6b0d25,#a3183c);
+  transition:top .45s var(--e-out),bottom .45s var(--e-out),width .35s var(--e-out);
 }
-[data-theme="dark"] .card-detalle{
+
+.catalog-card:nth-child(2n){
   background:
-    radial-gradient(120% 100% at 0% 0%,   rgba(244,63,94,.15), transparent 58%),
-    radial-gradient(120% 100% at 100% 100%,rgba(244,63,94,.05), transparent 58%),
+    radial-gradient(120% 100% at 0% 0%,   rgba(37,99,235,.16), transparent 58%),
+    radial-gradient(120% 100% at 100% 100%,rgba(37,99,235,.06), transparent 58%),
+    linear-gradient(155deg, rgba(255,255,255,.38), rgba(255,255,255,.14));
+  border-color:rgba(37,99,235,.22);
+  box-shadow:
+    0 1px 3px rgba(9,14,26,.04),
+    0 12px 34px -14px rgba(37,99,235,.16),
+    inset 0 1px 0 rgba(255,255,255,.55),
+    inset 0 -1px 0 rgba(255,255,255,.10);
+}
+.catalog-card:nth-child(2n)::before{
+  background:linear-gradient(180deg,#1d4ed8,#2563eb);
+}
+
+.catalog-card:hover{
+  transform:translateY(-6px);
+  border-color:rgba(163,24,60,.42);
+  background:
+    radial-gradient(120% 100% at 0% 0%,   rgba(163,24,60,.24), transparent 58%),
+    radial-gradient(120% 100% at 100% 100%,rgba(163,24,60,.10), transparent 58%),
+    linear-gradient(155deg, rgba(255,255,255,.48), rgba(255,255,255,.20));
+  box-shadow:
+    0 4px 12px -4px rgba(163,24,60,.20),
+    0 24px 56px -22px rgba(163,24,60,.28),
+    inset 0 1px 0 rgba(255,255,255,.70);
+}
+.catalog-card:nth-child(2n):hover{
+  border-color:rgba(37,99,235,.42);
+  background:
+    radial-gradient(120% 100% at 0% 0%,   rgba(37,99,235,.24), transparent 58%),
+    radial-gradient(120% 100% at 100% 100%,rgba(37,99,235,.10), transparent 58%),
+    linear-gradient(155deg, rgba(255,255,255,.48), rgba(255,255,255,.20));
+  box-shadow:
+    0 4px 12px -4px rgba(37,99,235,.20),
+    0 24px 56px -22px rgba(37,99,235,.28),
+    inset 0 1px 0 rgba(255,255,255,.70);
+}
+.catalog-card:hover::before{
+  top:0;bottom:0;width:5px;
+}
+
+[data-theme="dark"] .catalog-card{
+  background:
+    radial-gradient(120% 100% at 0% 0%,   rgba(244,63,94,.20), transparent 58%),
+    radial-gradient(120% 100% at 100% 100%,rgba(244,63,94,.08), transparent 58%),
     linear-gradient(155deg, rgba(20,28,48,.48), rgba(12,18,32,.24));
   border-color:rgba(244,63,94,.26);
   box-shadow:
-    0 4px 12px -4px rgba(0,0,0,.5),
-    0 24px 56px -14px rgba(0,0,0,.6),
+    0 1px 3px rgba(0,0,0,.5),
+    0 12px 34px -14px rgba(0,0,0,.6),
     inset 0 1px 0 rgba(255,255,255,.10);
 }
-[data-theme="dark"] .card-detalle::before{
+[data-theme="dark"] .catalog-card:nth-child(2n){
+  background:
+    radial-gradient(120% 100% at 0% 0%,   rgba(56,189,248,.20), transparent 58%),
+    radial-gradient(120% 100% at 100% 100%,rgba(56,189,248,.08), transparent 58%),
+    linear-gradient(155deg, rgba(20,28,48,.48), rgba(12,18,32,.24));
+  border-color:rgba(56,189,248,.26);
+}
+[data-theme="dark"] .catalog-card::before{
   background:linear-gradient(180deg,#f43f5e,#fb7185);
 }
-
-/* Precio Box */
-.precio-box {
-  background: rgba(255,255,255,.4);
-  border: 1px dashed rgba(163,24,60,.4);
-  border-radius: 16px;
-  padding: 22px 26px;
-  margin-bottom: 36px;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
+[data-theme="dark"] .catalog-card:nth-child(2n)::before{
+  background:linear-gradient(180deg,#38bdf8,#7dd3fc);
 }
-[data-theme="dark"] .precio-box {
-  background: rgba(0,0,0,.2);
-  border-color: rgba(244,63,94,.4);
-}
-.precio-box .icon {
-  width: 56px; height: 56px;
-  background: linear-gradient(135deg, #6b0d25, #a3183c);
-  color: #fff; border-radius: 15px;
-  display: grid; place-items: center; font-size: 1.4rem;
-  box-shadow: 0 12px 28px -6px rgba(163,24,60,.55), inset 0 1px 0 rgba(255,255,255,.3);
-}
-[data-theme="dark"] .precio-box .icon {
-  background: linear-gradient(135deg, #f43f5e, #e11d48);
-  box-shadow: 0 12px 28px -6px rgba(244,63,94,.55);
-}
-.precio-box .text small {
-  display: block; font-size: 0.72rem;
-  font-weight: 700; color: var(--brand-700);
-  text-transform: uppercase; letter-spacing: 0.1em;
-}
-.precio-box .text strong {
-  font-size: 2rem; font-weight: 800;
-  background: linear-gradient(135deg, #6b0d25, #a3183c);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  background-clip: text; letter-spacing: -0.03em;
-}
-[data-theme="dark"] .precio-box .text strong {
-  background: linear-gradient(135deg, #f43f5e, #fb7185);
-  -webkit-background-clip: text; background-clip: text;
+[data-theme="dark"] .catalog-card:hover,
+[data-theme="dark"] .catalog-card:nth-child(2n):hover{
+  background:
+    radial-gradient(120% 100% at 0% 0%,   rgba(244,63,94,.30), transparent 58%),
+    radial-gradient(120% 100% at 100% 100%,rgba(56,189,248,.16), transparent 58%),
+    linear-gradient(155deg, rgba(24,33,56,.58), rgba(14,21,38,.32));
+  box-shadow:
+    0 4px 12px -4px rgba(244,63,94,.30),
+    0 24px 56px -22px rgba(244,63,94,.28),
+    inset 0 1px 0 rgba(255,255,255,.16);
 }
 
-/* Títulos de sección */
-.seccion-titulo {
-  font-size: 1.25rem; font-weight: 800;
-  color: var(--text);
-  letter-spacing: -0.02em;
-  margin: 36px 0 16px;
-  display: flex; align-items: center; gap: 12px;
+/* Imagen del producto */
+.producto-img-container{
+  width:100%; height:180px;
+  border-radius:12px;
+  overflow:hidden;
+  margin-bottom:20px;
+  background:rgba(255,255,255,.3);
+  position:relative;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(255,255,255,.4);
 }
-.seccion-titulo::before {
-  content: ''; width: 4px; height: 24px;
-  background: linear-gradient(180deg, #6b0d25, #2563eb);
-  border-radius: 3px;
+[data-theme="dark"] .producto-img-container{
+  background:rgba(0,0,0,.2);
+  border-color:rgba(255,255,255,.08);
 }
-.seccion-titulo:first-child { margin-top: 0; }
+.producto-img{
+  width:100%;height:100%;object-fit:cover;
+  transition:transform .6s var(--e-spring);
+}
+.catalog-card:hover .producto-img{transform:scale(1.08) rotate(1deg);}
 
-/* Texto y Listas */
-.detalle-texto { color: var(--text-2); font-size: 1.05rem; line-height: 1.8; }
-.detalle-texto p { margin-bottom: 12px; }
-.detalle-texto ul { list-style: none; padding: 0; margin: 0; }
-.detalle-texto ul li {
-  display: flex; gap: 14px; align-items: flex-start;
-  padding: 14px 0;
-  border-bottom: 1px solid rgba(9,14,26,.06);
-  color: var(--text-2);
+.card-num{
+  position:absolute;top:20px;right:22px;
+  font-family:'Plus Jakarta Sans',sans-serif;
+  font-size:.72rem;font-weight:800;
+  letter-spacing:.14em;
+  color:rgba(163,24,60,.55);
+  transition:color .35s;
 }
-[data-theme="dark"] .detalle-texto ul li {
-  border-bottom-color: rgba(148,163,184,.1);
-}
-.detalle-texto ul li:last-child { border-bottom: none; }
-.detalle-texto ul li::before {
-  content: '\f00c';
-  font-family: 'Font Awesome 6 Free';
-  font-weight: 900;
-  color: #10b981;
-  font-size: 0.9rem;
-  margin-top: 4px;
-  flex-shrink: 0;
-}
+.catalog-card:nth-child(2n) .card-num{color:rgba(37,99,235,.55)}
+.catalog-card:hover .card-num{color:rgba(163,24,60,.85)}
+.catalog-card:nth-child(2n):hover .card-num{color:rgba(37,99,235,.85)}
 
-/* Botones */
-.acciones {
-  display: flex; gap: 14px; flex-wrap: wrap;
-  margin-top: 40px; padding-top: 30px;
-  border-top: 1px solid rgba(9,14,26,.08);
+.card-icon{
+  width:52px;height:52px;border-radius:14px;
+  display:grid;place-items:center;
+  color:#fff;font-size:1.2rem;
+  margin-bottom:18px;
+  background:linear-gradient(135deg,#6b0d25,#a3183c);
+  box-shadow:0 10px 22px -8px rgba(163,24,60,.55),inset 0 1px 0 rgba(255,255,255,.28);
+  transition:transform .45s var(--e-spring);
 }
-[data-theme="dark"] .acciones {
-  border-top-color: rgba(148,163,184,.15);
+.catalog-card:nth-child(2n) .card-icon{
+  background:linear-gradient(135deg,#1d4ed8,#2563eb);
+  box-shadow:0 10px 22px -8px rgba(37,99,235,.55),inset 0 1px 0 rgba(255,255,255,.28);
 }
+.catalog-card:hover .card-icon{transform:scale(1.06) rotate(-5deg);}
 
-.btn-main {
-  position: relative; overflow: hidden;
-  display: inline-flex; align-items: center; gap: 10px;
-  padding: 16px 32px; border-radius: var(--r-sm);
-  background: linear-gradient(135deg, #6b0d25, #a3183c);
-  color: #fff; font-weight: 700; font-size: 1rem; text-decoration: none;
-  border: 1px solid rgba(255,255,255,.1);
-  box-shadow: 0 10px 24px -8px rgba(163,24,60,.55), inset 0 1px 0 rgba(255,255,255,.25);
-  transition: transform .32s var(--e-spring), box-shadow .32s, filter .32s;
+.service-card-title{
+  font-size:1.1rem;font-weight:700;letter-spacing:-.026em;
+  margin-bottom:8px;line-height:1.3;
+  color:var(--text);
+  display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;
 }
-.btn-main:hover {
-  color: #fff; transform: translateY(-3px);
-  box-shadow: 0 16px 32px -8px rgba(163,24,60,.7);
-  filter: brightness(1.08);
-}
-[data-theme="dark"] .btn-main {
-  background: linear-gradient(135deg, #f43f5e, #e11d48);
-  box-shadow: 0 10px 24px -8px rgba(244,63,94,.55);
+.service-card-desc{
+  flex-grow:1;
+  font-size:.88rem;line-height:1.6;
+  color:var(--muted);margin-bottom:20px;
+  display:-webkit-box;-webkit-line-clamp:3;
+  -webkit-box-orient:vertical;overflow:hidden;
 }
 
-.btn-ghost {
-  display: inline-flex; align-items: center; gap: 10px;
-  padding: 15px 28px; border-radius: var(--r-sm);
-  background: rgba(255,255,255,.4);
-  border: 1px solid rgba(163,24,60,.22);
-  color: var(--brand-700); font-weight: 700; font-size: 1rem;
-  text-decoration: none;
-  transition: all .32s var(--e-spring);
+.product-meta{
+  background:rgba(255,255,255,.3);
+  border-radius:10px;
+  padding:10px 14px;
+  margin-bottom:16px;
+  display:flex;justify-content:space-between;align-items:center;
+  border:1px solid rgba(255,255,255,.5);
 }
-.btn-ghost:hover {
-  background: rgba(163,24,60,.06);
-  transform: translateY(-3px);
-  border-color: rgba(163,24,60,.42);
+[data-theme="dark"] .product-meta{
+  background:rgba(0,0,0,.2);
+  border-color:rgba(255,255,255,.08);
 }
-[data-theme="dark"] .btn-ghost {
-  background: rgba(0,0,0,.2);
-  border-color: rgba(244,63,94,.26);
-  color: #fb7185;
+.product-price{
+  font-size:1.2rem;font-weight:800;
+  background:linear-gradient(135deg,#6b0d25,#a3183c);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
 }
-[data-theme="dark"] .btn-ghost:hover {
-  background: rgba(244,63,94,.1);
-  border-color: rgba(244,63,94,.42);
+.catalog-card:nth-child(2n) .product-price{
+  background:linear-gradient(135deg,#1d4ed8,#2563eb);
+  -webkit-background-clip:text;background-clip:text;
+}
+[data-theme="dark"] .product-price{
+  background:linear-gradient(135deg,#f43f5e,#fb7185);
+  -webkit-background-clip:text;background-clip:text;
+}
+[data-theme="dark"] .catalog-card:nth-child(2n) .product-price{
+  background:linear-gradient(135deg,#38bdf8,#7dd3fc);
+  -webkit-background-clip:text;background-clip:text;
+}
+.stock-badge{
+  font-size:.72rem;font-weight:700;
+  padding:4px 10px;border-radius:8px;
+  background:rgba(255,255,255,.4);
+  color:var(--text-2);
+  border:1px solid rgba(255,255,255,.6);
+}
+[data-theme="dark"] .stock-badge{
+  background:rgba(0,0,0,.3);
+  border-color:rgba(255,255,255,.1);
+  color:var(--muted);
 }
 
-/* Estados Loader / Error */
-.loader-state, .error-state {
-  text-align: center; padding: 80px 20px; color: var(--muted);
+.btn-product-wa{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  width:100%; padding:12px 20px;
+  border-radius:10px;
+  font-size:.86rem;font-weight:700;text-decoration:none;
+  color:#fff;
+  background:linear-gradient(135deg,#6b0d25,#a3183c);
+  border:1px solid rgba(255,255,255,.15);
+  box-shadow:0 8px 20px -6px rgba(163,24,60,.4);
+  transition:all .35s var(--e-spring);
 }
-.loader-state i, .error-state i {
-  font-size: 2.6rem; opacity: .35;
-  margin-bottom: 16px; display: block;
-  color: var(--brand-700);
+.btn-product-wa:hover{
+  color:#fff;
+  transform:translateY(-2px);
+  box-shadow:0 12px 28px -6px rgba(163,24,60,.55);
+  filter:brightness(1.08);
 }
-.error-state h3 { color: var(--text); font-weight: 800; margin-bottom: 8px; }
+.catalog-card:nth-child(2n) .btn-product-wa{
+  background:linear-gradient(135deg,#1d4ed8,#2563eb);
+  box-shadow:0 8px 20px -6px rgba(37,99,235,.4);
+}
+.catalog-card:nth-child(2n) .btn-product-wa:hover{
+  box-shadow:0 12px 28px -6px rgba(37,99,235,.55);
+}
+[data-theme="dark"] .btn-product-wa{
+  background:linear-gradient(135deg,#f43f5e,#e11d48);
+  box-shadow:0 8px 20px -6px rgba(244,63,94,.4);
+}
+[data-theme="dark"] .catalog-card:nth-child(2n) .btn-product-wa{
+  background:linear-gradient(135deg,#38bdf8,#0ea5e9);
+  box-shadow:0 8px 20px -6px rgba(56,189,248,.4);
+}
+
+/* Skeleton */
+.skeleton-card{
+  height:400px;
+  border-radius:18px;
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(163,24,60,.10), transparent 58%),
+    linear-gradient(90deg,
+      rgba(255,255,255,.35) 25%,
+      rgba(255,255,255,.55) 50%,
+      rgba(255,255,255,.35) 75%);
+  background-size:100% 100%, 200% 100%;
+  backdrop-filter:blur(20px);
+  border:1px solid rgba(163,24,60,.16);
+  position:relative;overflow:hidden;
+  animation:shimmer 1.5s infinite;
+}
+.skeleton-card::before{
+  content:'';position:absolute;
+  left:0;top:24px;bottom:24px;width:4px;
+  border-radius:0 4px 4px 0;
+  background:linear-gradient(180deg,rgba(107,13,37,.4),rgba(163,24,60,.4));
+}
+[data-theme="dark"] .skeleton-card{
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(244,63,94,.12), transparent 58%),
+    linear-gradient(90deg,
+      rgba(20,28,48,.4) 25%,
+      rgba(30,40,64,.6) 50%,
+      rgba(20,28,48,.4) 75%);
+  background-size:100% 100%, 200% 100%;
+  border-color:rgba(244,63,94,.16);
+}
+@keyframes shimmer{
+  0%{background-position:0 0, 200% 0}
+  100%{background-position:0 0, -200% 0}
+}
 
 /* ============================================================
    FOOTER
    ============================================================ */
 .footer{
-  position:relative;z-index:1;margin-top:auto;
+  position:relative;z-index:1;
   background:#04060d;
   color:#8b99ad;
   padding:64px 0 30px;
@@ -704,27 +809,75 @@ body::after{
 /* ============================================================
    RESPONSIVE
    ============================================================ */
-@media (max-width: 768px) {
-  .hero-serv { padding: 78px 0 100px; }
-  .hero-glass { padding: 36px 28px; }
-  #detalle-section { margin-top: -40px; padding-bottom: 80px; }
-  .card-detalle { padding: 32px 24px; border-radius: 20px; }
-  .card-detalle::before { top: 16px; bottom: 16px; }
-  
-  .precio-box { padding: 18px; gap: 14px; }
-  .precio-box .text strong { font-size: 1.6rem; }
-  
-  .acciones { flex-direction: column; }
-  .btn-main, .btn-ghost { width: 100%; justify-content: center; }
+@media (max-width:991px){
+  .hero{padding:78px 0 100px}
+  .hero-glass{padding:36px 32px;}
+  .section{padding:86px 0}
+  .catalog-card{padding:20px 22px 22px;}
+}
+@media (max-width:575px){
+  body{font-size:15px}
+  .hero{padding:62px 0 80px}
+  .hero h1{font-size:clamp(1.85rem,7.5vw,2.4rem)}
+  .hero-lead{font-size:.98rem}
+  .hero-glass{padding:28px 22px;border-radius:var(--r-lg)}
   
   .wa{bottom:88px;right:18px;width:52px;height:52px;font-size:1.45rem}
   .back-to-top{bottom:20px;left:20px;width:42px;height:42px;font-size:.9rem}
   
+  #productos-section{padding:60px 0 80px}
+  .catalog-card{padding:20px}
+  .producto-img-container{height:150px;}
+
   .btn-back-home span { display: none; }
   .btn-back-home { padding: 10px 14px; }
   
   .footer{padding:52px 0 26px}
   .footer-bottom{flex-direction:column;text-align:center}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+/* ============================================================
+   BUSCADOR (NUEVO)
+   ============================================================ */
+.search-container {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    box-shadow: var(--sh-md);
+    transition: all 0.3s var(--e-smooth);
+    overflow: hidden;
+}
+.search-container:focus-within {
+    border-color: var(--brand-700);
+    box-shadow: 0 0 0 4px var(--brand-tint);
+}
+.search-container input {
+    border: none;
+    outline: none;
+    background: transparent;
+    padding: 16px 20px;
+    font-size: 1rem;
+    color: var(--text);
+    width: 100%;
+}
+.search-container input::placeholder {
+    color: var(--muted);
+}
+.search-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 20px;
+    color: var(--brand-700);
+    font-size: 1.1rem;
 }
 </style>
 </head>
@@ -732,7 +885,7 @@ body::after{
 
 <!-- ================= LOADER ================= -->
 <div class="page-loader" id="pageLoader">
-  <div class="loader-logo"><img src="img/logo.jpeg" alt="Access Tecnología"></div>
+  <div class="loader-logo"><img src="/img/logo.jpeg" alt="Access Tecnología"></div>
   <div class="loader-bar"></div>
   <div class="loader-text">Cargando</div>
 </div>
@@ -759,17 +912,17 @@ body::after{
   </div>
 </div>
 
-<!-- ================= NAV ================= -->
+<!-- ================= NAV (SIMPLE: VOLVER + TEMA) ================= -->
 <nav class="nav" id="mainNav">
   <div class="container d-flex align-items-center justify-content-between">
-    <a href="index.html" class="logo">
-      <img src="img/logo.jpeg" alt="Access Tecnología" class="logo-img">
+    <a href="/" class="logo">
+      <img src="/img/logo.jpeg" alt="Access Tecnología" class="logo-img">
     </a>
 
     <div class="d-flex align-items-center gap-2">
-      <a href="index.html#servicios" class="btn-back-home" onclick="volverAtras(event)">
+      <a href="/" class="btn-back-home">
         <i class="fa-solid fa-arrow-left"></i>
-        <span>Volver</span>
+        <span>Volver al Inicio</span>
       </a>
       <button class="theme-toggle" id="themeToggle" aria-label="Cambiar tema">
         <i class="fa-solid fa-moon"></i>
@@ -779,7 +932,7 @@ body::after{
 </nav>
 
 <!-- ================= HERO ================= -->
-<section class="hero-serv">
+<section class="hero">
   <div class="hero-bg"></div>
   <div class="hero-grid"></div>
   <div class="hero-orb a"></div>
@@ -787,59 +940,43 @@ body::after{
 
   <div class="container hero-inner">
     <div class="hero-glass">
-      <div class="eyebrow" id="hero-badge">
+      <div class="eyebrow">
         <span class="dot"></span>
-        <i class="fa-solid fa-layer-group"></i> Servicio
+        Vitrina Tecnológica
       </div>
-      <h1 id="hero-titulo">Cargando servicio...</h1>
-      <p class="lead" id="hero-desc"></p>
+      <h1>
+        Catálogo de <span class="serif">productos disponibles</span>
+      </h1>
+      <p class="hero-lead">
+        Explora nuestra selección de componentes, accesorios y equipos en existencia. 
+        Contáctanos directamente vía WhatsApp para consultar apartados o pedidos especiales.
+      </p>
     </div>
   </div>
 </section>
 
-<!-- ================= DETALLE ================= -->
-<section id="detalle-section">
+<!-- ================= PRODUCTOS ================= -->
+<section id="productos-section">
   <div class="container">
     
-    <!-- ESTADO: LOADER -->
-    <div id="loader" class="loader-state">
-      <i class="fa-solid fa-spinner fa-spin"></i>
-      <p>Cargando información del servicio...</p>
-    </div>
-
-    <!-- ESTADO: ERROR -->
-    <div id="error" class="error-state" style="display:none;">
-      <i class="fa-solid fa-circle-exclamation"></i>
-      <h3>No encontramos ese servicio</h3>
-      <p>Verifica el enlace o regresa al inicio.</p>
-      <a href="index.html" class="btn-main" style="margin-top:24px; display:inline-flex;">
-        <i class="fa-solid fa-house"></i> Ir al inicio
-      </a>
-    </div>
-
-    <!-- CONTENIDO REAL -->
-    <div class="card-detalle" id="card-detalle" style="display:none;">
-      
-      <div class="precio-box" id="precio-box" style="display:none;">
-        <div class="icon"><i class="fa-solid fa-tag"></i></div>
-        <div class="text">
-          <small>Precio base estimado</small>
-          <strong id="precio-valor">$0.00</strong>
+    <!-- BUSCADOR NUEVO -->
+    <div class="row justify-content-center mb-5">
+      <div class="col-12 col-md-8 col-lg-6">
+        <div class="search-container d-flex align-items-center">
+          <div class="search-icon">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </div>
+          <input type="text" id="buscadorProductos" placeholder="Buscar producto por nombre...">
         </div>
       </div>
-
-      <div id="contenido-detalle"></div>
-
-      <div class="acciones">
-        <a href="#" id="btn-wa" target="_blank" rel="noopener" class="btn-main">
-          <i class="fa-brands fa-whatsapp"></i> Solicitar por WhatsApp
-        </a>
-        <a href="index.html#ubicacion" class="btn-ghost">
-          <i class="fa-solid fa-location-dot"></i> Datos de contacto
-        </a>
-      </div>
     </div>
+    <!-- FIN BUSCADOR NUEVO -->
 
+    <div id="contenedor-productos" class="row g-4">
+      <div class="col-12 col-md-6 col-lg-4"><div class="skeleton-card"></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="skeleton-card"></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="skeleton-card"></div></div>
+    </div>
   </div>
 </section>
 
@@ -849,7 +986,7 @@ body::after{
     <div class="row g-5">
       <div class="col-lg-4 col-md-6">
         <div class="footer-logo-wrap">
-          <img src="img/logo.jpeg" alt="Access Tecnología">
+          <img src="/img/logo.jpeg" alt="Access Tecnología">
         </div>
         <p class="mb-0" style="max-width:320px;">
           Soluciones en ingeniería, telecomunicaciones y sistemas
@@ -860,19 +997,19 @@ body::after{
       <div class="col-lg-2 col-md-6 col-6">
         <h5>Empresa</h5>
         <ul class="footer-links">
-          <li><a href="index.html"><i class="fa-solid fa-chevron-right"></i> Inicio</a></li>
-          <li><a href="index.html#servicios"><i class="fa-solid fa-chevron-right"></i> Servicios</a></li>
-          <li><a href="index.html#por-que"><i class="fa-solid fa-chevron-right"></i> ¿Por qué nosotros?</a></li>
-          <li><a href="catalogo.html"><i class="fa-solid fa-chevron-right"></i> Catálogo</a></li>
-          <li><a href="index.html#ubicacion"><i class="fa-solid fa-chevron-right"></i> Ubicación</a></li>
+          <li><a href="/"><i class="fa-solid fa-chevron-right"></i> Inicio</a></li>
+          <li><a href="/#servicios"><i class="fa-solid fa-chevron-right"></i> Servicios</a></li>
+          <li><a href="/#por-que"><i class="fa-solid fa-chevron-right"></i> ¿Por qué nosotros?</a></li>
+          <li><a href="catalogo"><i class="fa-solid fa-chevron-right"></i> Catálogo</a></li>
+          <li><a href="/#ubicacion"><i class="fa-solid fa-chevron-right"></i> Ubicación</a></li>
         </ul>
       </div>
 
       <div class="col-lg-2 col-md-6 col-6">
         <h5>Recursos</h5>
         <ul class="footer-links">
-          <li><a href="cotizadora.html"><i class="fa-solid fa-chevron-right"></i> Cotizador</a></li>
-          <li><a href="index.html#ubicacion"><i class="fa-solid fa-chevron-right"></i> Contacto</a></li>
+          <li><a href="cotizadora"><i class="fa-solid fa-chevron-right"></i> Cotizador</a></li>
+          <li><a href="/#ubicacion"><i class="fa-solid fa-chevron-right"></i> Contacto</a></li>
         </ul>
       </div>
 
@@ -904,14 +1041,15 @@ body::after{
   <i class="fa-solid fa-arrow-up"></i>
 </button>
 
-<a href="https://wa.me/525565198490" class="wa" id="waBtnGlobal" target="_blank" rel="noopener" aria-label="WhatsApp">
+<a href="https://wa.me/525565198490?text=Hola,%20me%20gustar%C3%ADa%20solicitar%20informaci%C3%B3n%20sobre%20los%20productos%20del%20cat%C3%A1logo."
+   class="wa" id="waBtn" target="_blank" rel="noopener" aria-label="WhatsApp">
   <i class="fa-brands fa-whatsapp"></i>
 </a>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 /* ============================================================
-   LOADER & UI BASICS
+   LOADER & SCROLL
    ============================================================ */
 window.addEventListener('load', () => {
   setTimeout(() => document.getElementById('pageLoader').classList.add('hidden'), 700);
@@ -933,7 +1071,7 @@ window.addEventListener('scroll', handleScroll, { passive: true });
 backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
 /* ============================================================
-   THEME TOGGLE
+   THEME
    ============================================================ */
 const themeToggle = document.getElementById('themeToggle');
 const html = document.documentElement;
@@ -956,120 +1094,181 @@ if (themeToggle) {
 }
 
 /* ============================================================
-   LÓGICA DE DATOS (Servicio)
+   CARGAR PRODUCTOS
    ============================================================ */
-const icons = {
-  1: 'fa-solid fa-network-wired', 2: 'fa-solid fa-video', 3: 'fa-solid fa-server',
-  4: 'fa-solid fa-wifi', 5: 'fa-solid fa-bolt', 7: 'fa-solid fa-sitemap',
-  8: 'fa-solid fa-code', 9: 'fa-solid fa-mobile-screen', 10: 'fa-solid fa-clock',
-  11: 'fa-solid fa-bell'
-};
+let ultimaData = null;
 
-function getParam(name) {
-  return new URLSearchParams(window.location.search).get(name);
+function cargarProductos() {
+  const contenedor = document.getElementById('contenedor-productos');
+  
+  fetch('/api/productos')
+    .then(response => {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.json();
+    })
+    .then(productos => {
+      const dataActual = JSON.stringify(productos);
+      if (dataActual === ultimaData) return;
+      ultimaData = dataActual;
+
+      contenedor.innerHTML = '';
+      
+      if (!Array.isArray(productos) || productos.length === 0) {
+        contenedor.innerHTML = `
+          <div class="col-12 text-center py-5" style="color: var(--muted);">
+            <i class="fa-solid fa-box-open fa-3x mb-3 opacity-25"></i>
+            <p class="mb-0 fw-medium">No hay productos registrados por el momento.</p>
+          </div>`;
+        return;
+      }
+
+      productos.forEach((prod, index) => {
+        const mensajeWhatsApp = encodeURIComponent(
+          `Hola, me interesa este producto del catálogo: *${prod.nombre_producto}* (Precio aprox: $${Number(prod.precio || 0).toFixed(2)}). ¿Me pueden dar más información?`
+        );
+        const urlWhatsApp = `https://wa.me/525565198490?text=${mensajeWhatsApp}`;
+
+        let rutaImg = '';
+        if (prod.imagen && prod.imagen.trim() !== '') {
+          rutaImg = prod.imagen.startsWith('/') ? prod.imagen : `/uploads/${prod.imagen}`;
+        }
+
+        // Ruta de tu imagen genérica
+        const imagenGenerica = '/img/sustitucion.jpeg'; 
+
+        const imgHtml = rutaImg
+          ? `<div class="producto-img-container"><img src="${rutaImg}" alt="${prod.nombre_producto}" class="producto-img" loading="lazy" onerror="this.onerror=null; this.src='${imagenGenerica}';"></div>`
+          : `<div class="producto-img-container"><img src="${imagenGenerica}" alt="Imagen no disponible" class="producto-img"></div>`;
+
+        // 👇 LÓGICA DE STOCK: Verificamos si hay piezas 👇
+        const sinStock = Number(prod.stock) <= 0;
+        
+        // Si no hay stock, mostramos un botón deshabilitado. Si sí hay, el botón de WhatsApp normal.
+        const botonHTML = sinStock
+          ? `<button disabled class="btn-product-wa" style="background: #94a3b8; cursor: not-allowed; box-shadow: none; border: 1px solid #cbd5e1; opacity: 0.8;">
+               <i class="fa-solid fa-ban"></i>
+               <span>Agotado</span>
+             </button>`
+          : `<a href="${urlWhatsApp}" target="_blank" class="btn-product-wa">
+               <i class="fa-brands fa-whatsapp"></i>
+               <span>Consultar por WhatsApp</span>
+             </a>`;
+        // 👆 FIN DE LA LÓGICA 👆
+
+        const col = document.createElement('div');
+        col.className = 'col-12 col-md-6 col-lg-4 producto-item'; // Agregué 'producto-item' para el buscador
+        
+        col.style.opacity = '0';
+        col.style.transform = 'translateY(30px)';
+        col.style.transition = `opacity 0.6s ease ${index * 0.08}s, transform 0.6s ease ${index * 0.08}s`;
+
+        // Pintamos la tarjeta (nota que ahora usamos ${botonHTML} y pintamos el stock de rojo si es 0)
+        col.innerHTML = `
+          <div class="catalog-card">
+            <span class="card-num">${String(index + 1).padStart(2, '0')}</span>
+            ${imgHtml}
+            <div class="card-icon"><i class="fa-solid fa-box"></i></div>
+            <h3 class="service-card-title">${prod.nombre_producto || 'Sin nombre'}</h3>
+            <p class="service-card-desc">${prod.descripcion || 'Sin descripción detallada disponible.'}</p>
+            <div class="product-meta">
+              <span class="product-price">$${Number(prod.precio || 0).toFixed(2)}</span>
+              <span class="stock-badge" style="${sinStock ? 'color: #ef4444; font-weight: 800;' : ''}">
+                <i class="fa-solid fa-boxes-stacked me-1"></i> Stock: ${prod.stock ?? 0}
+              </span>
+            </div>
+            ${botonHTML}
+          </div>
+        `;
+        
+        contenedor.appendChild(col);
+
+        setTimeout(() => {
+          col.style.opacity = '1';
+          col.style.transform = 'translateY(0)';
+        }, 50);
+      });
+    })
+    .catch(error => {
+      console.error('Error al cargar productos:', error);
+    });
 }
 
-function escapar(str) {
-  return String(str || '').replace(/[&<>"']/g, c => ({
-    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-  }[c]));
+/* ============================================================
+   LÓGICA DEL BUSCADOR 
+   ============================================================ */
+
+// Función mágica que quita acentos y convierte todo a minúsculas
+function normalizarTexto(texto) {
+    return texto
+        .normalize("NFD") // Separa las letras de los acentos
+        .replace(/[\u0300-\u036f]/g, "") // Elimina los acentos (diacríticos)
+        .toLowerCase() // Todo a minúsculas
+        .trim(); // Quita espacios al inicio y final
 }
 
-function renderDetalle(texto) {
-  if (!texto || !texto.trim()) {
-    return '<p class="detalle-texto" style="color:var(--muted);">' +
-           'Este servicio no tiene información detallada todavía. Contáctanos para más información.' +
-           '</p>';
-  }
-  const lineas = texto.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-  if (lineas.length <= 1) {
-    return `<p class="detalle-texto">${escapar(texto)}</p>`;
-  }
-  const items = lineas.map(l => `<li>${escapar(l)}</li>`).join('');
-  return `<ul class="detalle-texto">${items}</ul>`;
-}
+document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'buscadorProductos') {
+        // Normalizamos lo que escribe el usuario
+        const textoBusqueda = normalizarTexto(e.target.value);
+        
+        const productos = document.querySelectorAll('.producto-item');
+        let productosEncontrados = 0;
 
-function volverAtras(e) {
-  const ref = document.referrer || '';
-  const mismoSitio = ref && ref.includes(window.location.host);
-  if (mismoSitio && window.history.length > 1) {
-    e.preventDefault();
-    window.history.back();
-  }
-}
+        productos.forEach(producto => {
+            // Obtenemos el texto del título y lo normalizamos (sin acentos y en minúsculas)
+            const tituloOriginal = producto.querySelector('.service-card-title').textContent;
+            const tituloNormalizado = normalizarTexto(tituloOriginal);
+            
+            // Comparamos ambos textos ya "limpios"
+            if (tituloNormalizado.includes(textoBusqueda)) {
+                producto.style.display = 'block';
+                productosEncontrados++;
+            } else {
+                producto.style.display = 'none';
+            }
+        });
 
-(async function init() {
-  const id = getParam('id');
-  if (!id) {
-    document.getElementById('loader').style.display = 'none';
-    document.getElementById('error').style.display = 'block';
-    return;
-  }
-
-  try {
-    const [servRes, cfgRes] = await Promise.all([
-      fetch(`/api/servicios/${id}`),
-      fetch('/api/configuracion').catch(() => ({ ok:false }))
-    ]);
-
-    if (!servRes.ok) throw new Error('No encontrado');
-    const s = await servRes.json();
-
-    let cfg = {};
-    if (cfgRes && cfgRes.ok) {
-      try { cfg = await cfgRes.json(); } catch(e) {}
+        // Mostrar mensaje si no hay resultados
+        let msjNoResultados = document.getElementById('mensaje-no-resultados');
+        if (productosEncontrados === 0) {
+            if (!msjNoResultados) {
+                msjNoResultados = document.createElement('div');
+                msjNoResultados.id = 'mensaje-no-resultados';
+                msjNoResultados.className = 'col-12 text-center py-5';
+                msjNoResultados.innerHTML = `
+                    <i class="fa-solid fa-magnifying-glass fa-3x mb-3 text-muted opacity-50"></i>
+                    <p class="text-muted fw-medium">No se encontraron productos con ese nombre.</p>
+                `;
+                document.getElementById('contenedor-productos').appendChild(msjNoResultados);
+            } else {
+                msjNoResultados.style.display = 'block';
+            }
+        } else if (msjNoResultados) {
+            msjNoResultados.style.display = 'none';
+        }
     }
+});
 
-    const icono = icons[s.id_servicio] || 'fa-solid fa-gear';
-    document.getElementById('hero-badge').innerHTML =
-      `<span class="dot"></span> <i class="${icono}"></i> Servicio especializado`;
-    
-    document.title = `${s.nombre_servicio} — Access Tecnología`;
-    document.getElementById('hero-titulo').textContent = s.nombre_servicio || 'Servicio';
-    document.getElementById('hero-desc').textContent  = s.descripcion || '';
-
-    const precio = parseFloat(s.precio_base || 0);
-    if (precio > 0) {
-      document.getElementById('precio-box').style.display = 'flex';
-      document.getElementById('precio-valor').textContent =
-        '$' + precio.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' MXN';
+/* ============================================================
+   CONFIGURACIÓN DINÁMICA (WhatsApp global)
+   ============================================================ */
+fetch('/api/configuracion')
+  .then(r => r.json())
+  .then(config => {
+    if (config.contacto_whatsapp) {
+      const msg = encodeURIComponent('Hola, me gustaría solicitar información sobre los productos del catálogo.');
+      document.getElementById('waBtn').href = `https://wa.me/${config.contacto_whatsapp}?text=${msg}`;
     }
+  });
 
-    const contenido = document.getElementById('contenido-detalle');
-    let html = '';
-    if (s.descripcion) {
-      html += `<div class="seccion-titulo">Descripción</div>`;
-      html += `<p class="detalle-texto">${escapar(s.descripcion)}</p>`;
-    }
-    if (s.detalle) {
-      html += `<div class="seccion-titulo">Información detallada</div>`;
-      html += renderDetalle(s.detalle);
-    }
-    if (!s.descripcion && !s.detalle) {
-      html += `<div class="seccion-titulo">Información</div>
-               <p class="detalle-texto" style="color:var(--muted);">
-               Contáctanos para conocer todos los detalles de este servicio.</p>`;
-    }
-    contenido.innerHTML = html;
-
-    // Botones de WhatsApp
-    const num = (cfg.contacto_whatsapp || '525565198490').replace(/\D/g, '');
-    const msg = encodeURIComponent(`Hola, me interesa el servicio: ${s.nombre_servicio}. ¿Me pueden dar más información?`);
-    const urlWa = `https://wa.me/${num}?text=${msg}`;
-    
-    document.getElementById('btn-wa').href = urlWa;
-    document.getElementById('waBtnGlobal').href = urlWa;
-
-    // Ocultar loader, mostrar tarjeta
-    document.getElementById('loader').style.display = 'none';
-    document.getElementById('card-detalle').style.display = 'block';
-
-  } catch (err) {
-    console.error(err);
-    document.getElementById('loader').style.display = 'none';
-    document.getElementById('error').style.display = 'block';
-  }
-})();
+/* ============================================================
+   INIT
+   ============================================================ */
+document.addEventListener('DOMContentLoaded', () => {
+  cargarProductos();
+  setInterval(cargarProductos, 5000);
+  handleScroll();
+});
 </script>
 </body>
 </html>

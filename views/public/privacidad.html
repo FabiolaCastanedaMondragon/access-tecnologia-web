@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aviso de Privacidad | Access Tecnología</title>
+
+<link rel="icon" type="image/jpeg" href="img/logo.jpeg">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --brand:#79152e;
+  --brand-light:#a52b49;
+  --blue:#2563eb;
+  --bg:#f4f6fa;
+  --surface:#ffffff;
+  --text:#172033;
+  --text-secondary:#536176;
+  --muted:#8490a3;
+  --border:#e6eaf0;
+  --shadow:0 18px 55px rgba(20,30,50,.08);
+}
+
+[data-theme="dark"] {
+  --bg:#080d17;
+  --surface:#111a29;
+  --text:#f3f6fc;
+  --text-secondary:#c1cad8;
+  --muted:#8997ab;
+  --border:#263247;
+  --shadow:0 18px 55px rgba(0,0,0,.25);
+}
+
+* { box-sizing:border-box; }
+
+html { scroll-behavior:smooth; }
+
+body {
+  margin:0;
+  min-height:100vh;
+  background:var(--bg);
+  color:var(--text);
+  font-family:'Inter',sans-serif;
+  line-height:1.65;
+  overflow-x:hidden;
+  transition:background .3s,color .3s;
+}
+
+body::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:-1;
+  background:
+    radial-gradient(circle at 10% 5%,rgba(121,21,46,.07),transparent 30%),
+    radial-gradient(circle at 90% 20%,rgba(37,99,235,.06),transparent 30%);
+}
+
+.navbar-custom {
+  position:sticky;
+  top:0;
+  z-index:100;
+  background:var(--surface);
+  border-bottom:1px solid var(--border);
+  box-shadow:0 3px 15px rgba(0,0,0,.025);
+  padding:13px 0;
+}
+
+.logo {
+  height:43px;
+  width:auto;
+  object-fit:contain;
+}
+
+.nav-actions {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+
+.back-link {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:9px 15px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  text-decoration:none;
+  color:var(--text-secondary);
+  font-size:.85rem;
+  font-weight:600;
+  transition:.2s;
+}
+
+.back-link:hover {
+  color:var(--brand);
+  border-color:var(--brand);
+}
+
+.theme-toggle {
+  width:40px;
+  height:40px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--text-secondary);
+  cursor:pointer;
+}
+
+.page-container {
+  max-width:1000px;
+  margin:auto;
+  padding:55px 22px 35px;
+}
+
+.breadcrumb {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin-bottom:30px;
+  color:var(--muted);
+  text-decoration:none;
+  font-size:.85rem;
+  font-weight:600;
+}
+
+.breadcrumb:hover { color:var(--brand); }
+
+.document-heading {
+  margin-bottom:30px;
+}
+
+.eyebrow {
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  color:var(--brand);
+  font-size:.72rem;
+  font-weight:800;
+  letter-spacing:.15em;
+  text-transform:uppercase;
+  margin-bottom:15px;
+}
+
+.eyebrow::before {
+  content:"";
+  width:25px;
+  height:2px;
+  background:var(--brand);
+}
+
+.document-heading h1 {
+  margin:0 0 13px;
+  font-family:'Plus Jakarta Sans',sans-serif;
+  font-size:clamp(2rem,4vw,3rem);
+  font-weight:800;
+  letter-spacing:-.045em;
+  line-height:1.12;
+  color:var(--text);
+}
+
+.document-heading p {
+  max-width:650px;
+  margin:0;
+  color:var(--muted);
+  font-size:1rem;
+}
+
+.document-card {
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:20px;
+  box-shadow:var(--shadow);
+  overflow:hidden;
+}
+
+.document-top {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:15px;
+  padding:21px 28px;
+  border-bottom:1px solid var(--border);
+  background:var(--surface);
+}
+
+.document-brand {
+  display:flex;
+  align-items:center;
+  gap:13px;
+}
+
+.document-icon {
+  display:grid;
+  place-items:center;
+  width:43px;
+  height:43px;
+  flex-shrink:0;
+  border-radius:12px;
+  background:rgba(121,21,46,.09);
+  color:var(--brand);
+  font-size:1.05rem;
+}
+
+.document-brand strong {
+  display:block;
+  color:var(--text);
+  font-size:.88rem;
+  font-weight:800;
+}
+
+.document-brand span {
+  display:block;
+  color:var(--muted);
+  font-size:.75rem;
+  margin-top:2px;
+}
+
+.document-status {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:7px 11px;
+  border-radius:30px;
+  background:rgba(34,160,100,.09);
+  color:#168354;
+  font-size:.7rem;
+  font-weight:800;
+  letter-spacing:.04em;
+  white-space:nowrap;
+}
+
+.document-status i { font-size:.55rem; }
+
+.document-reading {
+  padding:28px 32px 32px;
+}
+
+.reading-hint {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  margin-bottom:17px;
+  color:var(--muted);
+  font-size:.76rem;
+}
+
+.reading-hint i { color:var(--brand); }
+
+#contenido-legal {
+  max-height: min(66vh,650px);
+  overflow-y:auto;
+  overflow-x:hidden;
+  padding:5px 22px 12px 2px;
+  color:var(--text-secondary);
+  font-size:.96rem;
+  line-height:1.85;
+  scrollbar-width:thin;
+  scrollbar-color:var(--brand) var(--bg);
+  overscroll-behavior:contain;
+}
+
+#contenido-legal::-webkit-scrollbar { width:8px; }
+
+#contenido-legal::-webkit-scrollbar-track {
+  background:var(--bg);
+  border-radius:20px;
+}
+
+#contenido-legal::-webkit-scrollbar-thumb {
+  background:var(--brand);
+  border-radius:20px;
+}
+
+#contenido-legal h2,
+#contenido-legal h3,
+#contenido-legal h4 {
+  color:var(--text);
+  font-family:'Plus Jakarta Sans',sans-serif;
+  font-weight:800;
+  line-height:1.35;
+  margin:1.7em 0 .65em;
+}
+
+#contenido-legal h2 { font-size:1.25rem; }
+#contenido-legal h3 { font-size:1.1rem; }
+#contenido-legal h4 { font-size:1rem; }
+
+#contenido-legal > *:first-child { margin-top:0; }
+
+#contenido-legal p { margin:0 0 1.1em; }
+
+#contenido-legal ul,
+#contenido-legal ol {
+  padding-left:1.5em;
+  margin-bottom:1.2em;
+}
+
+#contenido-legal li { margin-bottom:.55em; }
+
+#contenido-legal strong {
+  color:var(--text);
+  font-weight:750;
+}
+
+#contenido-legal a {
+  color:var(--brand);
+  font-weight:650;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+
+#contenido-legal.plain {
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+
+.loading-state {
+  padding:45px 15px;
+  text-align:center;
+  color:var(--muted);
+}
+
+.loading-state i {
+  display:block;
+  margin-bottom:13px;
+  color:var(--brand);
+  font-size:1.5rem;
+}
+
+.document-bottom {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:15px 28px;
+  border-top:1px solid var(--border);
+  color:var(--muted);
+  font-size:.75rem;
+}
+
+.document-bottom i { color:var(--brand); }
+
+.footer {
+  margin-top:55px;
+  padding:38px 0 25px;
+  background:#080d17;
+  color:#9aa6b8;
+  font-size:.84rem;
+}
+
+.footer-logo {
+  display:inline-flex;
+  padding:9px 14px;
+  background:#fff;
+  border-radius:10px;
+  margin-bottom:15px;
+}
+
+.footer-logo img { height:34px; width:auto; }
+
+.footer h5 {
+  color:#fff;
+  font-size:.74rem;
+  font-weight:800;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  margin-bottom:16px;
+}
+
+.footer p { max-width:310px; }
+
+.footer-links {
+  list-style:none;
+  padding:0;
+  margin:0;
+}
+
+.footer-links li { margin-bottom:9px; }
+
+.footer-links a {
+  color:#9aa6b8;
+  text-decoration:none;
+  transition:.2s;
+}
+
+.footer-links a:hover { color:#fff; }
+
+.footer-bottom {
+  margin-top:28px;
+  padding-top:18px;
+  border-top:1px solid rgba(255,255,255,.1);
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+  font-size:.75rem;
+  color:#78869a;
+}
+
+@media(max-width:640px) {
+  .page-container { padding:35px 15px 25px; }
+  .document-top { padding:17px; }
+  .document-reading { padding:20px 17px; }
+  #contenido-legal {
+    max-height:65vh;
+    padding-right:12px;
+    font-size:.91rem;
+  }
+  .document-status { font-size:.62rem; }
+  .back-link { padding:8px 10px; font-size:.76rem; }
+  .logo { height:36px; }
+  .footer-bottom {
+    flex-direction:column;
+    text-align:center;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<nav class="navbar-custom">
+  <div class="container d-flex align-items-center justify-content-between">
+    <a href="/">
+      <img src="img/logo.jpeg" alt="Access Tecnología" class="logo">
+    </a>
+
+    <div class="nav-actions">
+      <a href="/" class="back-link">
+        <i class="fa-solid fa-arrow-left"></i>
+        Volver al inicio
+      </a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Cambiar tema">
+        <i class="fa-solid fa-moon"></i>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<main class="page-container">
+
+  <a href="/" class="breadcrumb">
+    <i class="fa-solid fa-house"></i>
+    Inicio
+    <i class="fa-solid fa-chevron-right" style="font-size:.65rem"></i>
+    Aviso de Privacidad
+  </a>
+
+  <header class="document-heading">
+    <div class="eyebrow">Información legal</div>
+    <h1>Aviso de Privacidad</h1>
+    <p>
+      Conoce cómo Access Tecnología recopila, utiliza y protege
+      los datos personales proporcionados a través de sus servicios.
+    </p>
+  </header>
+
+  <section class="document-card">
+
+    <div class="document-top">
+      <div class="document-brand">
+        <div class="document-icon">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <div>
+          <strong>Access Tecnología</strong>
+          <span>Documento de privacidad</span>
+        </div>
+      </div>
+
+      <div class="document-status">
+        <i class="fa-solid fa-circle"></i>
+        DOCUMENTO LEGAL
+      </div>
+    </div>
+
+    <div class="document-reading">
+      <div class="reading-hint">
+        <i class="fa-solid fa-arrows-up-down"></i>
+        Desplázate dentro del documento para leerlo completo.
+      </div>
+
+      <div id="contenido-legal" class="legal-content">
+        <div class="loading-state">
+          <i class="fa-solid fa-spinner fa-spin"></i>
+          Cargando aviso de privacidad...
+        </div>
+      </div>
+    </div>
+
+    <div class="document-bottom">
+      <i class="fa-solid fa-lock"></i>
+      Access Tecnología · Protección de datos personales
+    </div>
+
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <div class="row g-4">
+
+      <div class="col-lg-4 col-md-6">
+        <div class="footer-logo">
+          <img src="img/logo.jpeg" alt="Access Tecnología">
+        </div>
+        <p>
+          Soluciones en ingeniería, telecomunicaciones y sistemas
+          para organizaciones en crecimiento.
+        </p>
+      </div>
+
+      <div class="col-lg-2 col-md-6 col-6">
+        <h5>Empresa</h5>
+        <ul class="footer-links">
+          <li><a href="/">Inicio</a></li>
+          <li><a href="/#servicios">Servicios</a></li>
+          <li><a href="/#catalogo">Catálogo</a></li>
+          <li><a href="/#ubicacion">Ubicación</a></li>
+        </ul>
+      </div>
+
+      <div class="col-lg-3 col-md-6 col-6">
+        <h5>Recursos y Legal</h5>
+        <ul class="footer-links">
+          <li><a href="cotizadora.html">Cotizador</a></li>
+          <li><a href="privacidad.html">Aviso de Privacidad</a></li>
+          <li><a href="terminos.html">Términos y Condiciones</a></li>
+        </ul>
+      </div>
+
+      <div class="col-lg-3 col-md-6">
+        <h5>Contacto</h5>
+        <p><i class="fa-solid fa-location-dot me-2"></i>Jilotepec de Abasolo, Estado de México</p>
+        <p><i class="fa-solid fa-phone me-2"></i>55-65-19-84-90</p>
+        <p><i class="fa-regular fa-clock me-2"></i>Lun–Vie 9:00–17:00 · Sáb 9:00–13:00</p>
+      </div>
+
+    </div>
+
+    <div class="footer-bottom">
+      <span>&copy; Access Tecnología. Todos los derechos reservados.</span>
+      <span>Hecho en México · Jilotepec de Abasolo, Méx.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+const html = document.documentElement;
+const themeButton = document.getElementById('themeToggle');
+
+function setTheme(theme) {
+  html.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+
+  themeButton.innerHTML = theme === 'dark'
+    ? '<i class="fa-solid fa-sun"></i>'
+    : '<i class="fa-solid fa-moon"></i>';
+}
+
+setTheme(localStorage.getItem('theme') || 'light');
+
+themeButton.addEventListener('click', () => {
+  setTheme(html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+});
+
+function renderContenido(texto) {
+  const el = document.getElementById('contenido-legal');
+  const contenido = (texto || '').trim();
+
+  if (!contenido) {
+    el.innerHTML = '<div class="loading-state"><i class="fa-regular fa-file-lines"></i>El contenido aún no ha sido configurado.</div>';
+    return;
+  }
+
+  if (/<[a-z][\s\S]*>/i.test(contenido)) {
+    el.classList.remove('plain');
+    el.innerHTML = contenido;
+  } else {
+    el.classList.add('plain');
+    el.textContent = contenido;
+  }
+}
+
+fetch('/api/configuracion')
+  .then(response => {
+    if (!response.ok) throw new Error('No se pudo consultar la configuración');
+    return response.json();
+  })
+  .then(config => renderContenido(config.politica_privacidad))
+  .catch(() => {
+    document.getElementById('contenido-legal').innerHTML =
+      '<div class="loading-state"><i class="fa-solid fa-triangle-exclamation"></i>No se pudo cargar el aviso de privacidad. Intenta nuevamente.</div>';
+  });
+</script>
+
+</body>
+</html>

@@ -274,7 +274,8 @@ body::after{
 
 #servicios::before,
 #ubicacion::before,
-#catalogo::before{
+#catalogo::before,
+#resenas::before{
   content:'';
   position:absolute;inset:0;z-index:-1;
   pointer-events:none;
@@ -1526,6 +1527,79 @@ body::after{
     scroll-behavior:auto!important;
   }
 }
+
+/* ============================================================
+   ESTILOS EXTRAS PARA RESEÑAS
+   ============================================================ */
+.resena-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    box-shadow: var(--sh-sm);
+    transition: all 0.3s var(--e-spring);
+}
+.resena-card:hover {
+    transform: translateY(-5px);
+    box-shadow: var(--sh-md);
+    border-color: var(--brand-tint);
+}
+.resena-estrellas {
+    color: #f59e0b; /* Amarillo estrella */
+    font-size: 1.1rem;
+}
+
+/* Mensaje de confirmación al enviar una reseña */
+.resena-exito {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 18px 22px;
+  margin-top: 22px;
+  border: 1px solid rgba(34, 197, 94, .25);
+  border-radius: 16px;
+  background: rgba(34, 197, 94, .09);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(34, 197, 94, .08);
+  animation: resenaEntrada .35s ease both;
+}
+.resena-exito[hidden] { display: none !important; }
+.resena-exito-icono {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #dcfce7;
+  color: #16a34a;
+  font-size: 1.2rem;
+}
+.resena-exito strong {
+  display: block;
+  color: #15803d;
+  font-weight: 800;
+  margin-bottom: 2px;
+}
+.resena-exito p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+[data-theme="dark"] .resena-exito {
+  background: rgba(34, 197, 94, .10);
+  border-color: rgba(74, 222, 128, .25);
+}
+[data-theme="dark"] .resena-exito-icono {
+  background: rgba(34, 197, 94, .18);
+  color: #4ade80;
+}
+[data-theme="dark"] .resena-exito strong { color: #4ade80; }
+@keyframes resenaEntrada {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 </style>
 </head>
 <body>
@@ -1572,7 +1646,8 @@ body::after{
       <a href="#por-que" class="nav-link-item">¿Por qué nosotros?</a>
       <a href="#ubicacion" class="nav-link-item">Ubicación</a>
       <a href="#catalogo" class="nav-link-item">Catálogo</a>
-      <a href="cotizadora.html" class="nav-quote">
+      <a href="#resenas" class="nav-link-item">Reseñas</a>
+      <a href="cotizadora" class="nav-quote">
         <i class="fa-solid fa-calculator"></i> Cotizador
       </a>
       <a href="#ubicacion" class="nav-cta">Contacto directo</a>
@@ -1609,7 +1684,8 @@ body::after{
     <a href="#por-que" class="drawer-link">¿Por qué nosotros? <i class="fa-solid fa-arrow-right"></i></a>
     <a href="#ubicacion" class="drawer-link">Ubicación <i class="fa-solid fa-arrow-right"></i></a>
     <a href="#catalogo" class="drawer-link">Catálogo <i class="fa-solid fa-arrow-right"></i></a>
-    <a href="cotizadora.html" class="drawer-link">Cotizador <i class="fa-solid fa-arrow-right"></i></a>
+    <a href="#resenas" class="drawer-link">Reseñas <i class="fa-solid fa-arrow-right"></i></a>
+    <a href="cotizadora" class="drawer-link">Cotizador <i class="fa-solid fa-arrow-right"></i></a>
     <a href="#ubicacion" class="nav-cta drawer-link">Contacto directo</a>
   </nav>
   <div class="drawer-foot">
@@ -1805,7 +1881,7 @@ body::after{
             Equipos, componentes y soluciones tecnológicas listas
             para fortalecer la infraestructura de tu empresa.
           </p>
-          <a href="catalogo.html" class="btn-white">
+          <a href="catalogo" class="btn-white">
             <i class="fa-solid fa-store"></i> Ver catálogo de productos
           </a>
         </div>
@@ -1898,6 +1974,73 @@ body::after{
   </div>
 </section>
 
+<!-- ================= RESEÑAS ================= -->
+<section id="resenas" class="section" style="background: var(--bg-alt);">
+  <div class="section-aura a"></div>
+  <div class="section-aura b"></div>
+  <div class="container">
+    <div class="section-head reveal">
+      <span class="label">Testimonios</span>
+      <h2 class="title">Lo que dicen nuestros clientes</h2>
+      <p class="desc">Tu opinión es muy importante para nosotros y nos ayuda a mejorar.</p>
+    </div>
+
+    <div class="row g-4 mb-5" id="contenedor-resenas">
+      <!-- Aquí JavaScript inyectará las reseñas aprobadas -->
+      <div class="col-12 text-center text-muted">
+        <i class="fa-solid fa-spinner fa-spin fa-2x mb-3"></i>
+        <p>Cargando reseñas...</p>
+      </div>
+    </div>
+
+    <div class="row justify-content-center reveal">
+      <div class="col-lg-8">
+        <div class="p-4 p-md-5 rounded-4 resena-card">
+          <h4 class="mb-4 text-center" style="font-family:'Plus Jakarta Sans'; font-weight:800;">Déjanos tu opinión</h4>
+          <form id="form-resena">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold text-muted small">Tu Nombre</label>
+                <input type="text" class="form-control" id="resena-nombre" required placeholder="Ej. Juan Pérez">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold text-muted small">Calificación (1 a 5 estrellas)</label>
+                <select class="form-select" id="resena-estrellas" required>
+                  <option value="5">⭐⭐⭐⭐⭐ (Excelente)</option>
+                  <option value="4">⭐⭐⭐⭐ (Muy bueno)</option>
+                  <option value="3">⭐⭐⭐ (Bueno)</option>
+                  <option value="2">⭐⭐ (Regular)</option>
+                  <option value="1">⭐ (Malo)</option>
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label fw-semibold text-muted small">Tu Comentario</label>
+                <textarea class="form-control" id="resena-comentario" rows="3" required placeholder="Cuéntanos sobre tu experiencia con nuestro servicio..."></textarea>
+              </div>
+              <div class="col-12 text-center mt-4">
+                <button type="submit" class="btn-main" id="btn-enviar-resena">
+                  Enviar Reseña <i class="fa-solid fa-paper-plane"></i>
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div id="mensaje-resena-exito" class="resena-exito" role="status" aria-live="polite" hidden>
+            <div class="resena-exito-icono">
+              <i class="fa-solid fa-check" aria-hidden="true"></i>
+            </div>
+            <div>
+              <strong>¡Gracias por tu reseña!</strong>
+              <p>Tu opinión fue enviada correctamente y está pendiente de revisión. Se publicará cuando sea aprobada.</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ================= FOOTER ================= -->
 <footer class="footer">
   <div class="container">
@@ -1934,15 +2077,17 @@ body::after{
         </ul>
       </div>
 
-      <div class="col-lg-2 col-md-6 col-6">
-        <h5>Recursos</h5>
+      <div class="col-lg-3 col-md-6 col-6">
+        <h5>Recursos y Legal</h5>
         <ul class="footer-links">
-          <li><a href="cotizadora.html"><i class="fa-solid fa-chevron-right"></i> Cotizador</a></li>
-          <li><a href="#ubicacion"><i class="fa-solid fa-chevron-right"></i> Contacto</a></li>
+          <li><a href="cotizadora"><i class="fa-solid fa-chevron-right"></i> Cotizador</a></li>
+          <li><a href="#resenas"><i class="fa-solid fa-chevron-right"></i> Reseñas</a></li>
+          <li><a href="privacidad"><i class="fa-solid fa-chevron-right"></i> Aviso de Privacidad</a></li>
+          <li><a href="terminos"><i class="fa-solid fa-chevron-right"></i> Términos y Condiciones</a></li>
         </ul>
       </div>
 
-      <div class="col-lg-4 col-md-6">
+      <div class="col-lg-3 col-md-6">
         <h5>Contacto</h5>
         <div class="d-flex align-items-start gap-3 mb-3">
           <i class="fa-solid fa-location-dot mt-1" style="color:var(--brand-700)"></i>
@@ -2206,10 +2351,8 @@ function loadServicios() {
   fetch('/api/servicios')
     .then(r => { if (!r.ok) throw new Error(); return r.json(); })
     .then(data => {
-      // 1. FILTRAMOS: Solo los activos (estado 1 o true) y mantenemos el filtro del ID 6
       const activos = data.filter(s => (s.estado === 1 || s.estado === true) && s.id_servicio !== 6);
 
-      // 2. SI NO HAY ACTIVOS, MOSTRAMOS EL MENSAJE DE LA TABLA 21
       if (activos.length === 0) {
         track.innerHTML = `
           <div class="error-state" style="width:100%; grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center;">
@@ -2218,23 +2361,19 @@ function loadServicios() {
             <p style="color:var(--muted); font-size:0.95rem;">Vuelve a revisar más tarde o contáctanos directamente.</p>
           </div>`;
         dotsContainer.innerHTML = '';
-        return; // Detenemos la ejecución para que no intente dibujar tarjetas
+        return;
       }
 
-      // 3. SI SÍ HAY SERVICIOS, LOS DIBUJAMOS NORMALMENTE
-            // 3. SI SÍ HAY SERVICIOS, LOS DIBUJAMOS NORMALMENTE
       track.innerHTML = '';
       activos.forEach((s, i) => {
         const el = document.createElement('div');
         el.className = 'carousel-card';
 
-        // Validamos si el servicio tiene imagen
         let rutaImg = '';
         if (s.imagen_url && s.imagen_url.trim() !== '') {
             rutaImg = s.imagen_url.startsWith('/') ? s.imagen_url : '/' + s.imagen_url;
         }
 
-        // Si hay imagen, mostramos la foto. Si no, el icono.
         const visualHtml = rutaImg 
           ? `<div style="width:100%; height:160px; border-radius:12px; overflow:hidden; margin-bottom:20px; background:rgba(0,0,0,0.05);">
                <img src="${rutaImg}" alt="${s.nombre_servicio}" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none'; this.parentElement.innerHTML='<div class=\\'card-icon\\'><i class=\\'${icons[s.id_servicio] || 'fa-solid fa-gear'}\\'></i></div>';">
@@ -2246,7 +2385,7 @@ function loadServicios() {
           ${visualHtml}
           <h3>${s.nombre_servicio}</h3>
           <p>${s.descripcion || 'Consulta más detalles con nuestro equipo.'}</p>
-          <a href="servicio.html?id=${s.id_servicio}" target="_blank" rel="noopener" class="card-link">
+          <a href="servicio?id=${s.id_servicio}" target="_blank" rel="noopener" class="card-link">
             Solicitar información <i class="fa-solid fa-arrow-right"></i>
           </a>
         `;
@@ -2259,7 +2398,6 @@ function loadServicios() {
       startAutoplay();
     })
     .catch(() => {
-      // Este catch SOLO se activará si de verdad falla la red o la base de datos
       track.innerHTML = `
         <div class="error-state">
           <i class="fa-solid fa-cloud-exclamation"></i>
@@ -2320,21 +2458,17 @@ function aplicarConfiguracion(config) {
 
   const contactoIg = document.getElementById('contacto-instagram');
   if (contactoIg && config.red_instagram) {
-    const usuario = config.red_instagram.startsWith('@')
-      ? config.red_instagram
-      : '@' + config.red_instagram;
-    const urlIg = `https://instagram.com/${usuario.replace('@', '')}`;
+    // Si es un usuario, generamos el link. Si es una URL completa, la usamos.
+    let urlIg = config.red_instagram.startsWith('http') ? config.red_instagram : `https://instagram.com/${config.red_instagram.replace('@', '')}`;
     contactoIg.setAttribute('href', urlIg);
-    contactoIg.innerHTML = `${usuario} <i class="fa-solid fa-arrow-up-right-from-square ms-1" style="font-size:.62rem;opacity:.5;"></i>`;
+    contactoIg.innerHTML = `${config.red_instagram} <i class="fa-solid fa-arrow-up-right-from-square ms-1" style="font-size:.62rem;opacity:.5;"></i>`;
   }
-
-  const footerNombre = document.getElementById('footer-nombre');
-  if (footerNombre && config.empresa_nombre) footerNombre.textContent = config.empresa_nombre;
 
   const footerDir = document.getElementById('footer-direccion');
   if (footerDir && config.contacto_direccion) {
-    const partes = config.contacto_direccion.split(',');
-    footerDir.textContent = partes.slice(-2).join(',').trim();
+     // Solo la ciudad/estado
+     const partes = config.contacto_direccion.split(',');
+     footerDir.textContent = partes.length > 2 ? partes[partes.length - 2].trim() + ', ' + partes[partes.length - 1].trim() : config.contacto_direccion;
   }
 
   const footerTel = document.getElementById('footer-telefono');
@@ -2350,28 +2484,112 @@ function aplicarConfiguracion(config) {
   const waBtn = document.getElementById('waBtn');
   if (waBtn && config.contacto_whatsapp) {
     const msg = encodeURIComponent('Hola, me gustaría solicitar información sobre sus servicios.');
-    waBtn.setAttribute('href', `https://wa.me/${config.contacto_whatsapp}?text=${msg}`);
-  }
-
-  if (config.empresa_nombre) {
-    document.title = `${config.empresa_nombre} — ${config.empresa_eslogan || 'Soluciones IT & Telecomunicaciones'}`;
+    waBtn.href = `https://wa.me/${config.contacto_whatsapp}?text=${msg}`;
   }
 }
 
-function cargarConfiguracionIndex() {
-  fetch('/api/configuracion')
-    .then(r => r.ok ? r.json() : {})
-    .then(data => aplicarConfiguracion(data))
-    .catch(() => console.warn('No se pudo cargar la configuración'));
+/* ============================================================
+   RESEÑAS
+   ============================================================ */
+function cargarResenas() {
+  const contenedor = document.getElementById('contenedor-resenas');
+  if (!contenedor) return;
+
+  fetch('/api/resenas')
+    .then(res => res.json())
+    .then(data => {
+      if (data.length === 0) {
+        contenedor.innerHTML = '<div class="col-12 text-center text-muted py-4"><p>Aún no hay reseñas aprobadas. ¡Sé el primero en dejarnos tu opinión!</p></div>';
+        return;
+      }
+      contenedor.innerHTML = data.map(r => `
+        <div class="col-md-6 col-lg-4">
+          <div class="resena-card p-4 h-100 d-flex flex-column">
+            <div class="resena-estrellas mb-3">${'<i class="fa-solid fa-star"></i>'.repeat(r.estrellas)}</div>
+            <p class="mb-4" style="color:var(--text-2); font-style:italic; flex-grow:1;">"${r.comentario}"</p>
+            <div class="d-flex align-items-center gap-3 mt-auto pt-3" style="border-top: 1px dashed var(--border);">
+              <div class="rounded-circle d-flex align-items-center justify-content-center text-white" style="width:40px; height:40px; background:var(--gradient-brand, linear-gradient(135deg, #6b0d25, #9f1239)); font-weight:bold; font-size:1.1rem;">
+                ${r.nombre.charAt(0).toUpperCase()}
+              </div>
+              <div>
+                <h6 class="mb-0 fw-bold" style="color:var(--text);">${r.nombre}</h6>
+                <small class="text-muted">Cliente verificado</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    })
+    .catch(err => {
+      console.error('Error al cargar reseñas:', err);
+      contenedor.innerHTML = '<div class="col-12 text-center text-danger"><p>No se pudieron cargar las reseñas.</p></div>';
+    });
 }
 
 /* ============================================================
    INIT
    ============================================================ */
 document.addEventListener('DOMContentLoaded', () => {
+  // Cargar componentes
   loadServicios();
-  cargarConfiguracionIndex();
   handleScroll();
+  cargarResenas();
+
+  // Cargar configuración del sitio
+  fetch('/api/configuracion')
+    .then(r => r.json())
+    .then(config => aplicarConfiguracion(config))
+    .catch(err => console.error('Error al cargar configuración:', err));
+
+  // Configurar formulario de reseñas
+  const formResena = document.getElementById('form-resena');
+  if (formResena) {
+    formResena.addEventListener('input', () => {
+      const mensajeExito = document.getElementById('mensaje-resena-exito');
+      if (mensajeExito) mensajeExito.hidden = true;
+    });
+
+    formResena.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-enviar-resena');
+      btn.innerHTML = 'Enviando... <i class="fa-solid fa-spinner fa-spin"></i>';
+      btn.disabled = true;
+
+      const nuevaResena = {
+        nombre: document.getElementById('resena-nombre').value.trim(),
+        comentario: document.getElementById('resena-comentario').value.trim(),
+        estrellas: parseInt(document.getElementById('resena-estrellas').value)
+      };
+
+      fetch('/api/resenas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nuevaResena)
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          // Mostrar confirmación dentro de la página, sin ventana emergente.
+          const mensajeExito = document.getElementById('mensaje-resena-exito');
+          if (mensajeExito) {
+            mensajeExito.hidden = false;
+            mensajeExito.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          formResena.reset();
+        } else {
+          alert('Hubo un error al enviar tu reseña. Intenta de nuevo.');
+        }
+      })
+      .catch(err => {
+        console.error(err);
+        alert('Error de conexión. Intenta más tarde.');
+      })
+      .finally(() => {
+        btn.innerHTML = 'Enviar Reseña <i class="fa-solid fa-paper-plane"></i>';
+        btn.disabled = false;
+      });
+    });
+  }
 });
 </script>
 </body>
