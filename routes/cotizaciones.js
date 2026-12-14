@@ -136,7 +136,7 @@ router.post('/guardar_cotizacion', async (req, res) => {
 
                     const telefonoDestino = destino.startsWith('52')
                         ? destino
-                        : '521' + destino;
+                        : '52' + destino;
 
                     const url =
                         `https://graph.facebook.com/v25.0/${phoneNumberId}/messages`;
